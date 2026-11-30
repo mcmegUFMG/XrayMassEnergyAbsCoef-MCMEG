@@ -374,7 +374,7 @@
       if (diffCell && nistCell) {
         const nistVal = parseFloat(nistCell.textContent.trim());
         if (!isNaN(nistVal) && nistVal !== 0) {
-          const relDiff = ((pt1keV.muen_rho - nistVal) / nistVal) * 100;
+          const relDiff = (Math.abs(pt1keV.muen_rho - nistVal) / nistVal) * 100;
           diffCell.textContent = `${relDiff.toFixed(2)}%`;
           diffCell.className =
             "py-2 px-2.5 sm:py-2.5 sm:px-4 text-center font-semibold text-emerald-700 dark:text-emerald-400";
