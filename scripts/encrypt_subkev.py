@@ -74,6 +74,7 @@ NAME_TO_ID = {
     "bone cortical": "bone_cortical",
     "cortical bone": "bone_cortical",
     "brain": "brain",
+    "cpe estudo brain": "brain",
     "breast": "breast_tissue",
     "breast tissue": "breast_tissue",
     "eye lens": "eye_lens",
@@ -81,6 +82,7 @@ NAME_TO_ID = {
     "lung": "lung_tissue",
     "lung tissue": "lung_tissue",
     "muscle": "muscle_skeletal",
+    "muscle skele": "muscle_skeletal",
     "muscle skeletal": "muscle_skeletal",
     "skeletal muscle": "muscle_skeletal",
     "ovary": "ovary",
@@ -163,7 +165,7 @@ def parse_subkev_csv(csv_path: Path) -> tuple[str, dict]:
 
     mat_id = resolve_material_id(csv_path, header_material)
     entry = {
-        "dataSourceLabel": "MCMEG (0.05–1 keV) + NIST Reference (1 keV–20 MeV)",
+        "dataSourceLabel": "MCMEG (0.05–1 keV) + NIST Reference (>1 keV–20 MeV)",
         "datasetVersion": dataset_version,
         "monteCarloCode": monte_carlo_code,
         "subKeVData": rows,
