@@ -586,25 +586,22 @@
     const doiUrl = (mat && mat.doiUrl) || (doi ? `https://doi.org/${doi}` : meta.mcmegDoiUrl || "");
     const mcCode = hasSubKeV ? (mat && mat.monteCarloCode) || "" : "";
 
+    const buildDoiBadgeHtml = (doiCode, url) =>
+      doiCode
+        ? `<a href="${url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center align-middle hover:opacity-90 transition" title="Zenodo DOI: ${doiCode}"><img src="https://zenodo.org/badge/DOI/${doiCode}.svg" alt="DOI" class="h-4 sm:h-[18px] w-auto inline-block" /></a>`
+        : "";
+
     let sourceLabel = "NIST Reference (1 keV – 20 MeV)";
     let versionPillText = `Dataset v${dsVer} · NIST SRD 126 v1.4`;
     let versionPillHtml = versionPillText;
     if (regime === "mcmeg_only") {
       sourceLabel = "MCMEG (0.05 – 1.0 keV)";
       versionPillText = `Dataset v${dsVer} · ${articleShort}${doi ? ` · DOI: ${doi}` : ""}`;
-      versionPillHtml = `Dataset v${dsVer} · ${articleShort}${
-        doi
-          ? ` · DOI: <a href="${doiUrl}" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-600 dark:hover:text-amber-400">${doi}</a>`
-          : ""
-      }`;
+      versionPillHtml = `<span>Dataset v${dsVer} · ${articleShort}</span>${buildDoiBadgeHtml(doi, doiUrl)}`;
     } else if (regime === "combined") {
       sourceLabel = "MCMEG (0.05–1 keV) + NIST Reference (>1 keV–20 MeV)";
       versionPillText = `Dataset v${dsVer} · ${articleShort}${doi ? ` · DOI: ${doi}` : ""}`;
-      versionPillHtml = `Dataset v${dsVer} · ${articleShort}${
-        doi
-          ? ` · DOI: <a href="${doiUrl}" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-600 dark:hover:text-amber-400">${doi}</a>`
-          : ""
-      }`;
+      versionPillHtml = `<span>Dataset v${dsVer} · ${articleShort}</span>${buildDoiBadgeHtml(doi, doiUrl)}`;
     }
 
     const nistLines = [
@@ -1385,7 +1382,7 @@
                   </span>`
                : ""
            }
-           <span class="${badgePad} font-medium bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+           <span class="${badgePad} inline-flex flex-wrap items-center gap-1.5 font-medium bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
              ${prov.versionPillHtml || prov.versionPillText}
            </span>`
         : `<span class="${badgePad} font-medium bg-amber-50 text-amber-800 border border-amber-200">
