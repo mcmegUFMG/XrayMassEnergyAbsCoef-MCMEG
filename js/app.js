@@ -1521,10 +1521,19 @@
         });
       };
 
+      const getDefaultMcmegColor = (targetMat) => {
+        const isTissue = targetMat && targetMat.category !== "elemental";
+        if (isCb) {
+          if (isTissue) return isDark ? "#56b4e9" : "#0072b2";
+          return isDark ? "#fbbf24" : "#e69f00";
+        }
+        if (isTissue) return isDark ? "#38bdf8" : "#0284c7";
+        return isDark ? "#fbbf24" : "#d97706";
+      };
+
       const mode = getEffectiveDatasetSource(mat);
       if (mode === "mcmeg" && hasSubKeVData(mat)) {
-        const mcColor =
-          mcmegColorOverride || (isCb ? (isDark ? "#fbbf24" : "#e69f00") : isDark ? "#fbbf24" : "#d97706");
+        const mcColor = mcmegColorOverride || getDefaultMcmegColor(mat);
         const mcLabel = mat.monteCarloCode
           ? `MCMEG 0.05–1 keV (${mat.monteCarloCode})`
           : "MCMEG 0.05–1 keV";
@@ -1537,8 +1546,7 @@
           "circle"
         );
       } else if (mode === "combined" && hasSubKeVData(mat)) {
-        const mcColor =
-          mcmegColorOverride || (isCb ? (isDark ? "#fbbf24" : "#e69f00") : isDark ? "#fbbf24" : "#d97706");
+        const mcColor = mcmegColorOverride || getDefaultMcmegColor(mat);
         const mcLabel = mat.monteCarloCode
           ? `MCMEG 0.05–1 keV (${mat.monteCarloCode})`
           : "MCMEG 0.05–1 keV";
