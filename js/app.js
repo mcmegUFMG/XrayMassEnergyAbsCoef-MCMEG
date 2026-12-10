@@ -2889,6 +2889,40 @@
       footerDateEl.textContent = `Updated ${DB.metadata.releaseDate}`;
     }
 
+    // Expandable footer Flag Counter pill & popover
+    const footerCounter = document.querySelector("footer .footer-counter");
+    if (footerCounter) {
+      const counterBtn = footerCounter.querySelector(".footer-counter-btn");
+      const counterMinBtn = footerCounter.querySelector(".footer-counter-min");
+      if (counterBtn) {
+        const setCounterOpen = (open) => {
+          footerCounter.classList.toggle("is-open", open);
+          counterBtn.setAttribute("aria-expanded", String(open));
+        };
+        counterBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          setCounterOpen(!footerCounter.classList.contains("is-open"));
+        });
+        if (counterMinBtn) {
+          counterMinBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            setCounterOpen(false);
+          });
+        }
+        document.addEventListener("click", (e) => {
+          if (footerCounter.classList.contains("is-open") && !footerCounter.contains(e.target)) {
+            setCounterOpen(false);
+          }
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && footerCounter.classList.contains("is-open")) {
+            setCounterOpen(false);
+            counterBtn.focus();
+          }
+        });
+      }
+    }
+
     let resizeTimer;
     window.addEventListener("resize", () => {
       clearTimeout(resizeTimer);
