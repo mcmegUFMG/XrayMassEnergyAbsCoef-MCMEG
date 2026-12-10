@@ -56,16 +56,29 @@
     eV: "eV"
   };
 
+  function getThemeSvg(isDarkMode) {
+    if (isDarkMode) {
+      return `<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></svg>`;
+    }
+    return `<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>`;
+  }
+
+  function getLockSvg(unlocked, sizeClass = "w-3.5 h-3.5 sm:w-4 sm:h-4") {
+    const pathD = unlocked
+      ? "M7 11V7a5 5 0 0 1 9.9-1"
+      : "M7 11V7a5 5 0 0 1 10 0v4";
+    return `<svg class="${sizeClass} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="${pathD}" /></svg>`;
+  }
+
   function applyTheme() {
     document.documentElement.classList.toggle("dark", state.darkMode);
     const iconEl = document.getElementById("theme-toggle-icon");
     const labelEl = document.getElementById("theme-toggle-label");
     const btnTheme = document.getElementById("btn-theme-toggle");
-    const nextIcon = state.darkMode ? "☀️" : "🌙";
     const nextLabel = state.darkMode ? "Light Mode" : "Dark Mode";
 
     if (iconEl && labelEl) {
-      iconEl.textContent = nextIcon;
+      iconEl.innerHTML = getThemeSvg(state.darkMode);
       labelEl.textContent = nextLabel;
     }
     if (btnTheme) {
@@ -395,13 +408,13 @@
 
     if (btn && iconEl && labelEl) {
       if (subKeVUnlocked) {
-        iconEl.textContent = "🔓";
+        iconEl.innerHTML = getLockSvg(true);
         labelEl.textContent = `Sub-keV Unlocked (${subKeVUnlockedIds.length})`;
         btn.className =
           "px-2.5 py-1.5 sm:px-3 sm:py-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/50 hover:border-emerald-300 flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold transition shadow-sm";
         btn.setAttribute("title", "Sub-keV datasets unlocked in this browser tab");
       } else {
-        iconEl.textContent = "🔒";
+        iconEl.innerHTML = getLockSvg(false);
         labelEl.textContent = "0.05–1 keV Access";
         btn.className =
           "px-2.5 py-1.5 sm:px-3 sm:py-2 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/50 hover:border-amber-300 flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold transition shadow-sm";
@@ -419,7 +432,7 @@
       unlockedPanel.classList.toggle("hidden", !subKeVUnlocked);
     }
     if (modalIcon) {
-      modalIcon.textContent = subKeVUnlocked ? "🔓" : "🔒";
+      modalIcon.innerHTML = getLockSvg(subKeVUnlocked, "w-4 h-4");
     }
     if (unlockedInfo && subKeVUnlocked) {
       const names = subKeVUnlockedIds
