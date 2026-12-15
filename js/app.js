@@ -1730,28 +1730,48 @@
 
     const prov = getDatasetProvenance(mat);
     const badgePad = "px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-mono-sci";
-    const availabilityBadges =
-      mat.status === "available"
-        ? `<span class="${badgePad} font-medium ${
-             prov.hasSubKeV
-               ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60"
-               : "bg-emerald-50 text-emerald-800 border border-emerald-200"
-           }">
-             Source: ${prov.sourceLabel}
-           </span>
-           ${
-             prov.mcCode
-               ? `<span class="${badgePad} font-semibold bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-700/50">
-                    Code: ${prov.mcCode}
-                  </span>`
-               : ""
-           }
-           <span class="${badgePad} inline-flex flex-wrap items-center gap-1.5 font-medium bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
-             ${prov.versionPillHtml || prov.versionPillText}
-           </span>`
-        : `<span class="${badgePad} font-medium bg-amber-50 text-amber-800 border border-amber-200">
-             MCMEG 0.05–1 keV Dataset in Preparation
-           </span>`;
+    const showMuenMeta = state.quantityMode !== "murho";
+    const showMuRhoMeta = isMuRhoActiveInPlot();
+    const activeMuRhoKeys = showMuRhoMeta ? getActiveMuRhoLibKeys() : [];
+
+    const muenBadges = !showMuenMeta
+      ? ""
+      : mat.status === "available"
+      ? `<span class="${badgePad} font-medium ${
+           prov.hasSubKeV
+             ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60"
+             : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+         }">
+           ${showMuRhoMeta ? "μ<sub>en</sub>/ρ " : ""}Source: ${prov.sourceLabel}
+         </span>
+         ${
+           prov.mcCode
+             ? `<span class="${badgePad} font-semibold bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-700/50">
+                  Code: ${prov.mcCode}
+                </span>`
+             : ""
+         }
+         <span class="${badgePad} inline-flex flex-wrap items-center gap-1.5 font-medium bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+           ${prov.versionPillHtml || prov.versionPillText}
+         </span>`
+      : `<span class="${badgePad} font-medium bg-amber-50 text-amber-800 border border-amber-200">
+           MCMEG 0.05–1 keV Dataset in Preparation
+         </span>`;
+
+    const muRhoBadges = !showMuRhoMeta
+      ? ""
+      : activeMuRhoKeys.length > 0
+      ? `<span class="${badgePad} font-medium bg-cyan-50 text-cyan-900 border border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-200 dark:border-cyan-700/60">
+           μ/ρ Source: ${activeMuRhoKeys.map((k) => getMuRhoLibMeta(k).shortLabel).join(" · ")}
+         </span>
+         <span class="${badgePad} font-medium bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+           μ/ρ Refs: ${activeMuRhoKeys.map((k) => getMuRhoLibMeta(k).ver).join(" · ")} (0.05 keV – 20 MeV)
+         </span>`
+      : `<span class="${badgePad} font-medium bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-700/50">
+           μ/ρ Source: None selected
+         </span>`;
+
+    const availabilityBadges = `${muenBadges}${muRhoBadges ? ` ${muRhoBadges}` : ""}`;
 
     if (mat.category === "elemental") {
       titleEl.innerHTML = `Z = ${mat.z}. <span class="ml-1">${mat.name} (${mat.symbol})</span>`;
@@ -3590,6 +3610,7 @@
         state.showAllTableRows = false;
         state.interpolatedPoint = null;
         clearInterpolationResult();
+        renderMaterialHeaderAndDetails();
         renderQuantityControlsBar();
         renderDatasetSourceBar();
         renderCompareSubbar();
@@ -3606,6 +3627,7 @@
         state.muRhoLibs[libProp] = e.target.checked;
         state.interpolatedPoint = null;
         clearInterpolationResult();
+        renderMaterialHeaderAndDetails();
         renderQuantityControlsBar();
         renderCompareSubbar();
         renderLogLogChart();
