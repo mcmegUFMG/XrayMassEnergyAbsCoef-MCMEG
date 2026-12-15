@@ -1846,7 +1846,7 @@
     const annotations = [];
 
     // Helper to build clean μ_en/ρ trace(s), splitting MCMEG sub-keV and NIST curves when both exist
-    function addMuenTrace(mat, lineColor, mcmegColorOverride, nistDash = "solid") {
+    function addMuenTrace(mat, lineColor, mcmegColorOverride, nistDash = "dot") {
       if (!mat) return;
       const shortName = mat.symbol || mat.shortName || mat.name;
       const pushSegment = (
@@ -1854,7 +1854,7 @@
         traceName,
         color,
         sourceTag,
-        dashStyle = "solid",
+        dashStyle = "dot",
         markerSymbol = "circle",
         legendGroup = undefined
       ) => {
@@ -1903,7 +1903,7 @@
           `${shortName} — ${mcLabel}`,
           mcColor,
           mcLabel,
-          "solid",
+          "dot",
           "circle"
         );
       } else if (mode === "combined" && hasSubKeVData(mat)) {
@@ -1913,7 +1913,7 @@
           : "MCMEG 0.05–1 keV";
         const subRows = mat.subKeVData.filter((r) => r.energy_MeV <= 0.001000001);
         const nistRows = (mat.data || []).filter((r) => r.energy_MeV > 0.001000001);
-        const nistDashStyle = isCb ? (nistDash === "solid" ? "dash" : nistDash) : nistDash;
+        const nistDashStyle = nistDash || "dot";
         const nistLegendGroup = `${mat.id || shortName}-nist`;
 
         // Bridge the 1 keV MCMEG endpoint to the first >1 keV NIST point without duplicating markers/hover
@@ -1935,7 +1935,7 @@
           });
         }
 
-        pushSegment(subRows, `${shortName} — ${mcLabel}`, mcColor, mcLabel, "solid", "circle");
+        pushSegment(subRows, `${shortName} — ${mcLabel}`, mcColor, mcLabel, "dot", "circle");
         pushSegment(
           nistRows,
           `${shortName} — NIST (>1 keV–20 MeV)`,
@@ -1951,7 +1951,7 @@
           `${shortName} — μ<sub>en</sub>/ρ (cm²/g)`,
           lineColor,
           "NIST Reference",
-          isCb ? (nistDash === "solid" ? "dash" : nistDash) : nistDash,
+          nistDash || "dot",
           isCb ? "diamond" : "circle"
         );
       }
@@ -2000,8 +2000,6 @@
       if (state.muRhoLibs.nist) {
         const seg = getCombinedNistMuRhoSegments(mat);
         const legendGroup = `${mat.id}-murho-nist`;
-        const dashSub = slot === "matB" ? "dot" : "dash";
-        const dashHigh = slot === "matB" ? "dashdot" : "dash";
 
         if (seg.subRows.length > 0 && seg.highRows.length > 0) {
           const anchor = seg.subRows[seg.subRows.length - 1];
@@ -2013,7 +2011,7 @@
             showlegend: false,
             legendgroup: legendGroup,
             hoverinfo: "skip",
-            line: { color: cols.nist126, width: 2.2, dash: dashHigh }
+            line: { color: cols.nist126, width: 2.2, dash: "solid" }
           });
         }
 
@@ -2025,7 +2023,7 @@
             marker: { size: 4, color: cols.nist66, symbol: "diamond-open" },
             name: `${shortName} — μ/ρ NIST SRD 66 (<1 keV)`,
             legendgroup: legendGroup,
-            line: { color: cols.nist66, width: 2.2, dash: dashSub },
+            line: { color: cols.nist66, width: 2.2, dash: "solid" },
             hovertemplate:
               `<b>${mat.name}</b> (NIST SRD 66 / FFAST)<br>` +
               `Energy: %{x:.4g} ${unitLabel}<br>` +
@@ -2041,7 +2039,7 @@
             marker: { size: 4, color: cols.nist126, symbol: "square-open" },
             name: `${shortName} — μ/ρ NIST SRD 126 (≥1 keV)`,
             legendgroup: legendGroup,
-            line: { color: cols.nist126, width: 2.2, dash: dashHigh },
+            line: { color: cols.nist126, width: 2.2, dash: "solid" },
             hovertemplate:
               `<b>${mat.name}</b> (NIST SRD 126)<br>` +
               `Energy: %{x:.4g} ${unitLabel}<br>` +
@@ -2058,7 +2056,7 @@
             y: rows14.map((r) => r.mu_rho),
             mode: "lines",
             name: `${shortName} — μ/ρ EPRDATA14`,
-            line: { color: cols.epr14, width: 2.1, dash: slot === "matB" ? "dot" : "dashdot" },
+            line: { color: cols.epr14, width: 2.1, dash: "solid" },
             hovertemplate:
               `<b>${mat.name}</b> (EPRDATA14 · ENDF/B-VII.1)<br>` +
               `Energy: %{x:.4g} ${unitLabel}<br>` +
@@ -2075,7 +2073,7 @@
             y: rows25.map((r) => r.mu_rho),
             mode: "lines",
             name: `${shortName} — μ/ρ EPRDATA25`,
-            line: { color: cols.epr25, width: 2.1, dash: slot === "matB" ? "dash" : "longdash" },
+            line: { color: cols.epr25, width: 2.1, dash: "solid" },
             hovertemplate:
               `<b>${mat.name}</b> (EPRDATA25 · ENDF/B-VIII.1)<br>` +
               `Energy: %{x:.4g} ${unitLabel}<br>` +
@@ -2131,7 +2129,7 @@
           mode: "lines+markers",
           marker: { size: 5, color: ratioColor },
           name: `Ratio (μ<sub>en</sub>/ρ): ${numShort}/${denShort}`,
-          line: { color: ratioColor, width: 2.8, dash: "solid" },
+          line: { color: ratioColor, width: 2.8, dash: "dot" },
           hovertemplate:
             `<b>μ<sub>en</sub>/ρ Ratio: ${numShort} / ${denShort}</b><br>` +
             `Energy: %{x:.4g} ${unitLabel}<br>` +
@@ -2142,9 +2140,9 @@
       if (showMurho) {
         const activeLibs = getActiveMuRhoLibKeys();
         const ratioPalette = {
-          murho_nist: { color: isDark ? "#22d3ee" : "#0891b2", dash: "dash" },
-          murho_epr14: { color: isDark ? "#fbbf24" : "#d97706", dash: "dashdot" },
-          murho_epr25: { color: isDark ? "#a78bfa" : "#7c3aed", dash: "longdash" }
+          murho_nist: { color: isDark ? "#22d3ee" : "#0891b2", dash: "solid" },
+          murho_epr14: { color: isDark ? "#fbbf24" : "#d97706", dash: "solid" },
+          murho_epr25: { color: isDark ? "#a78bfa" : "#7c3aed", dash: "solid" }
         };
         activeLibs.forEach((lk) => {
           const rRows = buildComparisonMuRhoDataset(lk).filter((r) => r.ratio !== null);
@@ -2204,7 +2202,7 @@
       // OVERLAY PLOT: Primary Material A vs Target Material B
       if (showMuen) {
         if (isCb) {
-          addMuenTrace(matA, isDark ? "#56b4e9" : "#0072b2", isDark ? "#fbbf24" : "#e69f00", "solid");
+          addMuenTrace(matA, isDark ? "#56b4e9" : "#0072b2", isDark ? "#fbbf24" : "#e69f00", "dot");
           addMuenTrace(matB, isDark ? "#f472b6" : "#cc79a7", isDark ? "#fb923c" : "#d55e00", "dot");
         } else {
           addMuenTrace(matA, isDark ? "#fb7185" : "#e11d48", isDark ? "#fbbf24" : "#d97706");
