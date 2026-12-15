@@ -1920,7 +1920,7 @@
           : "MCMEG 0.05–1 keV";
         pushSegment(
           mat.subKeVData.filter((r) => r.energy_MeV <= 0.001000001),
-          `${shortName} — ${mcLabel}`,
+          `${shortName} — μ<sub>en</sub>/ρ ${mcLabel}`,
           mcColor,
           mcLabel,
           "dot",
@@ -1955,10 +1955,10 @@
           });
         }
 
-        pushSegment(subRows, `${shortName} — ${mcLabel}`, mcColor, mcLabel, "dot", "circle");
+        pushSegment(subRows, `${shortName} — μ<sub>en</sub>/ρ ${mcLabel}`, mcColor, mcLabel, "dot", "circle");
         pushSegment(
           nistRows,
-          `${shortName} — NIST (>1 keV–20 MeV)`,
+          `${shortName} — μ<sub>en</sub>/ρ NIST (>1 keV–20 MeV)`,
           lineColor,
           "NIST Reference (>1 keV)",
           nistDashStyle,
@@ -1968,7 +1968,7 @@
       } else if (mat.data && mat.data.length > 0) {
         pushSegment(
           mat.data,
-          `${shortName} — μ<sub>en</sub>/ρ (cm²/g)`,
+          `${shortName} — μ<sub>en</sub>/ρ NIST (1 keV–20 MeV)`,
           lineColor,
           "NIST Reference",
           nistDash || "dot",
