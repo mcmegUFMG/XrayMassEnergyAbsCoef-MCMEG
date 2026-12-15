@@ -17,9 +17,47 @@ window.MCMEG_DATABASE = {
     version: "1.0",
     releaseDate: "Nov 2026",
     targetRange: "50 eV – 1000 eV (0.05 keV – 1.0 keV)",
-    referenceRange: "1 keV – 20 MeV (NIST XCOM / Hubbell & Seltzer Example)",
+    referenceRange: "0.05 keV – 20 MeV (NIST SRD 66/126 & EPRDATA14/25)",
     nistCitation:
       "Hubbell, J.H., Seltzer, S.M., 2004. Tables of x-ray mass attenuation coefficients and mass energy-absorption coefficients. URL: http://physics.nist.gov/xaamdi (version 1.4), National Institute of Standards and Technology (NIST), Gaithersburg, MD. Accessed: 2026-07-02.",
+    muRhoLibraries: {
+      nist66: {
+        id: "nist66",
+        shortLabel: "NIST SRD 66 (FFAST)",
+        title: "NIST X-Ray Form Factor, Attenuation and Scattering Tables (SRD 66 / FFAST)",
+        rangeLabel: "~0.05 keV – 1.0 keV (Sub-keV segment)",
+        citation:
+          "Chantler, C.T., Olsen, K., Dragoset, R.A., Chang, J., Kishore, A.R., Kotochigova, S.A., and Zucker, D.S. (2005). X-Ray Form Factor, Attenuation and Scattering Tables (version 2.1), NIST Standard Reference Database 66 (FFAST). Based on J. Phys. Chem. Ref. Data 24, 71–643 (1995) and 29(4), 597–1048 (2000).",
+        url: "https://physics.nist.gov/ffast"
+      },
+      nist126: {
+        id: "nist126",
+        shortLabel: "NIST SRD 126",
+        title: "NIST Tables of X-Ray Mass Attenuation Coefficients and Mass Energy-Absorption Coefficients (SRD 126)",
+        rangeLabel: "1.0 keV – 20 MeV",
+        citation:
+          "Hubbell, J.H., Seltzer, S.M. (2004). Tables of X-Ray Mass Attenuation Coefficients and Mass Energy-Absorption Coefficients (version 1.4), NIST Standard Reference Database 126.",
+        url: "https://physics.nist.gov/xaamdi"
+      },
+      eprdata14: {
+        id: "eprdata14",
+        shortLabel: "EPRDATA14",
+        title: "EPRDATA14 Photoatomic Library (EPICS2014 / ENDF/B-VII.1)",
+        rangeLabel: "0.05 keV – 20 MeV",
+        citation:
+          "Cullen, D.E. (2015). EPICS2014 / ENDF/B-VII.1 Photoatomic Data Library (eprdata14), Los Alamos National Laboratory (LANL) Nuclear Data.",
+        url: "https://nucleardata.lanl.gov/ace/eprdata14/"
+      },
+      eprdata25: {
+        id: "eprdata25",
+        shortLabel: "EPRDATA25",
+        title: "EPRDATA25 Photoatomic Library (ENDF/B-VIII.1)",
+        rangeLabel: "0.05 keV – 20 MeV",
+        citation:
+          "Los Alamos National Laboratory (2026). ENDF/B-VIII.1 Photoatomic Library (eprdata25, LA-UR-26-27338), LANL Nuclear Data.",
+        url: "https://nucleardata.lanl.gov/ace/eprdata25"
+      }
+    },
     mcmegArticleRef:
       "Araújo, L. F., Paulo, C. G., & Fonseca, T. C. F. (2026). MCMEG Low-Energy X-Ray Mass Energy-Absorption Coefficients Database (0.05 - 1.0 keV) (Version 1.0) [Dataset]. Zenodo.",
     mcmegShortRef: "Araújo et al., 2026",
@@ -43,7 +81,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Fe_iron.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Fe_iron.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Iron_Fe_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Fe_iron.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Iron_Fe_Z26_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Iron_Fe_Z26_eprdata25_mu_rho_total.csv"
+      },
       description: "Transition metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 9.052e+03 },
@@ -101,7 +145,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Co_cobalt.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Co_cobalt.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Cobalt_Co_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Co_cobalt.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Cobalt_Co_Z27_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Cobalt_Co_Z27_eprdata25_mu_rho_total.csv"
+      },
       description: "Transition metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 9.750e+03 },
@@ -159,7 +209,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Ni_nickel.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Ni_nickel.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Nickel_Ni_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Ni_nickel.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Nickel_Ni_Z28_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Nickel_Ni_Z28_eprdata25_mu_rho_total.csv"
+      },
       description: "Transition metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 9.797e+03 },
@@ -220,7 +276,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Cu_copper.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Cu_copper.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Copper_Cu_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Cu_copper.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Copper_Cu_Z29_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Copper_Cu_Z29_eprdata25_mu_rho_total.csv"
+      },
       description: "Transition metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 1.049e+04 },
@@ -281,7 +343,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Zn_zinc.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Zn_zinc.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Zinc_Zn_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Zn_zinc.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Zinc_Zn_Z30_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Zinc_Zn_Z30_eprdata25_mu_rho_total.csv"
+      },
       description: "Transition metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 1.548e+03 },
@@ -348,7 +416,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Pd_palladium.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Pd_palladium.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Palladium_Pd_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Pd_palladium.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Palladium_Pd_Z46_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Palladium_Pd_Z46_eprdata25_mu_rho_total.csv"
+      },
       description: "Platinum-group nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 6.529e+03 },
@@ -414,7 +488,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Ag_silver.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Ag_silver.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Silver_Ag_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Ag_silver.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Silver_Ag_Z47_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Silver_Ag_Z47_eprdata25_mu_rho_total.csv"
+      },
       description: "Noble metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 7.029e+03 },
@@ -480,7 +560,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/I_iodine.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/I_iodine.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Iodine_I_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/I_iodine.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Iodine_I_Z53_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Iodine_I_Z53_eprdata25_mu_rho_total.csv"
+      },
       description: "High-Z contrast & radiosensitizer element modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 9.078e+03 },
@@ -549,7 +635,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Gd_gadolinium.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Gd_gadolinium.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Gadolinium_Gd_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Gd_gadolinium.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Gadolinium_Gd_Z64_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Gadolinium_Gd_Z64_eprdata25_mu_rho_total.csv"
+      },
       description: "Lanthanide theranostic nanoparticle element modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 2.281e+03 },
@@ -628,7 +720,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Hf_hafnium.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Hf_hafnium.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Hafnium_Hf_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Hf_hafnium.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Hafnium_Hf_Z72_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Hafnium_Hf_Z72_eprdata25_mu_rho_total.csv"
+      },
       description: "High-Z radiosensitizer nanoparticle element (e.g., NBTXR3) modeled as pure element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 3.324e+03 },
@@ -706,7 +804,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Ta_tantalum.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Ta_tantalum.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Tantalum_Ta_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Ta_tantalum.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Tantalum_Ta_Z73_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Tantalum_Ta_Z73_eprdata25_mu_rho_total.csv"
+      },
       description: "High-Z transition metal nanoparticle material modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 3.498e+03 },
@@ -784,7 +888,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/W_tungsten.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/W_tungsten.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Tungsten_W_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/W_tungsten.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Tungsten_W_Z74_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Tungsten_W_Z74_eprdata25_mu_rho_total.csv"
+      },
       description: "High-density refractory metal nanoparticle element modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 3.671e+03 },
@@ -863,7 +973,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Pt_platinum.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Pt_platinum.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Platinum_Pt_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Pt_platinum.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Platinum_Pt_Z78_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Platinum_Pt_Z78_eprdata25_mu_rho_total.csv"
+      },
       description: "High-Z noble metal nanoparticle & chemoradiotherapy element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 4.421e+03 },
@@ -942,7 +1058,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Au_gold.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Au_gold.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Gold_Au_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Au_gold.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Gold_Au_Z79_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Gold_Au_Z79_eprdata25_mu_rho_total.csv"
+      },
       description: "Reference high-Z nanoparticle radiosensitizer (AuNP). Currently displaying NIST SRD 126 reference curve with K, L1–L3, and M1–M5 absorption edges.",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 4.639e+03 },
@@ -1021,7 +1143,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/elemental/Bi_bismuth.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/elemental/Bi_bismuth.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/elemental/Bismuth_Bi_2026-11-16.csv",
+        nist126: "data/mu_rho/NIST_SRD126/elemental/Bi_bismuth.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/elemental/Bismuth_Bi_Z83_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/elemental/Bismuth_Bi_Z83_eprdata25_mu_rho_total.csv"
+      },
       description: "Highest-Z non-radioactive nanoparticle element modeled as pure chemical element (100 wt%).",
       data: [
         { energy_MeV: 1.00000e-03, muen_rho: 5.427e+03 },
@@ -1100,7 +1228,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/water.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/water.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Water_H2O_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/water.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/water_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/water_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (11.1%), O (88.9%)",
       description: "Liquid water reference medium for radiation dosimetry and microdosimetric phantom modeling.",
       data: [
@@ -1154,7 +1288,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/adipose_tissue.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/adipose_tissue.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Adipose_C1765H4009N18O616Na2S1Cl1_2026-11-13.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/adipose_tissue.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/adipose_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/adipose_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (11.4%), C (59.8%), N (0.7%), O (27.8%), Na (0.1%), S (0.1%), Cl (0.1%)",
       description: "Adult human adipose tissue composition according to ICRU Report 44.",
       data: [
@@ -1216,7 +1356,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/blood_whole.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/blood_whole.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Blood_C511H5650N132O2600Na2P2S3Cl5K3Fe1_2026-11-13.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/blood_whole.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/blood-whole_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/blood-whole_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.2%), C (11.0%), N (3.3%), O (74.5%), Na (0.1%), P (0.2%), S (0.1%), Cl (0.2%), K (0.2%), Fe (0.1%)",
       description: "Adult human whole blood composition according to ICRU Report 44.",
       data: [
@@ -1285,7 +1431,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/bone_cortical.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/bone_cortical.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Bone_Cortical_C297H775N69O625Na1Mg2P76S2Ca129_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/bone_cortical.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/bone-cortical_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/bone-cortical_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (3.4%), C (15.5%), N (4.2%), O (43.5%), Na (0.1%), Mg (0.2%), P (10.3%), S (0.3%), Ca (22.5%)",
       description: "Adult human cortical bone composition according to ICRU Report 44.",
       data: [
@@ -1352,7 +1504,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/brain.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/brain.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Brain_C194H1702N25O713Na1P2S1Cl1K1_2026-11-13.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/brain.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/brain_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/brain_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.7%), C (14.5%), N (2.2%), O (71.2%), Na (0.2%), P (0.4%), S (0.2%), Cl (0.3%), K (0.3%)",
       description: "Adult human brain (grey/white matter) composition according to ICRU Report 44.",
       data: [
@@ -1419,7 +1577,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/breast_tissue.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/breast_tissue.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/breast_C980H3728N76O1168Na2P1S2Cl1_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/breast_tissue.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/breast_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/breast_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.6%), C (33.2%), N (3.0%), O (52.7%), Na (0.1%), P (0.2%), S (0.2%), Cl (0.1%)",
       description: "Human mammary gland tissue composition according to ICRU Report 44.",
       data: [
@@ -1484,7 +1648,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/eye_lens.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/eye_lens.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Eye_Lens_C576H3376N144O1431Na2P1S3Cl1_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/eye_lens.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/eye-lens_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/eye-lens_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (9.6%), C (19.5%), N (5.7%), O (64.6%), Na (0.1%), S (0.1%), Cl (0.1%)",
       description: "Adult human eye lens composition according to ICRU Report 44.",
       data: [
@@ -1549,7 +1719,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/lung_tissue.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/lung_tissue.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Lung_C171H1998N43O915Na2P1S2Cl2K1_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/lung_tissue.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/lung_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/lung_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.3%), C (10.5%), N (3.1%), O (74.9%), Na (0.2%), P (0.2%), S (0.3%), Cl (0.3%), K (0.2%)",
       description: "Adult human lung parenchymal tissue composition according to ICRU Report 44.",
       data: [
@@ -1616,7 +1792,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/muscle_skeletal.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/muscle_skeletal.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Skeletal_Muscle_C422H3587N86O1573Na2P2S3Cl1K4_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/muscle_skeletal.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/muscle-skele_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/muscle-skele_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.2%), C (14.3%), N (3.4%), O (71.0%), Na (0.1%), P (0.2%), S (0.3%), Cl (0.1%), K (0.4%)",
       description: "Adult human skeletal muscle composition according to ICRU Report 44.",
       data: [
@@ -1683,7 +1865,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/ovary.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/ovary.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Ovary_C151H2036N34O938Na2P1S1Cl1K1_2026-11-10.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/ovary.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/ovary_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/ovary_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.5%), C (9.3%), N (2.4%), O (76.8%), Na (0.2%), P (0.2%), S (0.2%), Cl (0.2%), K (0.2%)",
       description: "Adult human ovary tissue composition according to ICRU Report 44.",
       data: [
@@ -1750,7 +1938,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/testis.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/testis.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Testis_C255H3257N44O1483Na3P1S2Cl2K2_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/testis.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/testis_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/testis_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.6%), C (9.9%), N (2.0%), O (76.6%), Na (0.2%), P (0.1%), S (0.2%), Cl (0.1%), K (0.2%)",
       description: "Adult human testis tissue composition according to ICRU Report 44.",
       data: [
@@ -1817,7 +2011,13 @@ window.MCMEG_DATABASE = {
       datasetVersion: "1.0",
       articleRef: "",
       doi: "",
-      csvPath: "data/tissues/soft_tissue_4comp.csv",
+      csvPath: "data/mu_en_rho_NIST-and-MCMEG/NIST_SRD126/tissues/soft_tissue_4comp.csv",
+      muRhoPaths: {
+        nist66: "data/mu_rho/NIST_SRD66/tissues/Soft_Tissue_C5H54N1O26_2026-11-14.csv",
+        nist126: "data/mu_rho/NIST_SRD126/tissues/soft_tissue_4comp.csv",
+        eprdata14: "data/mu_rho/EPRDATA14/tissues/soft-tissue_eprdata14_mu_rho_total.csv",
+        eprdata25: "data/mu_rho/EPRDATA25/tissues/soft-tissue_eprdata25_mu_rho_total.csv"
+      },
       composition: "H (10.1%), C (11.1%), N (2.6%), O (76.2%)",
       description: "ICRU Report 44 four-component reference soft tissue.",
       data: [

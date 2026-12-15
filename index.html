@@ -69,8 +69,8 @@
             <h1 class="text-sm sm:text-xl lg:text-3xl font-bold tracking-tight text-white leading-snug">
               X-Ray Mass Energy-Absorption Coefficients <span class="text-amber-400 font-mono-sci">(μ<sub>en</sub>/ρ)</span>
             </h1>
-            <p class="text-[11px] sm:text-sm text-slate-300 font-mono-sci mt-0.5 sm:mt-1 max-w-2xl">
-              Photon Energy Range: 0.05 keV – 1.0 keV
+            <p class="text-[11px] sm:text-sm text-slate-300 font-mono-sci mt-0.5 sm:mt-1 max-w-3xl">
+              MCMEG μ<sub>en</sub>/ρ: 0.05 – 1.0 keV &nbsp;|&nbsp; Reference Libraries (μ<sub>en</sub>/ρ &amp; μ/ρ): 0.05 keV – 20 MeV
             </p>
           </div>
           <a href="https://www.ufmg.br/international/about-the-ufmg/" target="_blank" rel="noopener noreferrer" class="lg:hidden shrink-0 opacity-95 hover:opacity-100 transition" title="Universidade Federal de Minas Gerais">
@@ -404,6 +404,49 @@
             </div>
           </div>
 
+          <!-- Physical Quantity & μ/ρ Reference Libraries Bar -->
+          <div id="quantity-controls-bar" class="flex flex-col gap-2 pb-2.5 mb-2.5 sm:pb-3 sm:mb-3 border-b border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                <span class="text-[11px] sm:text-xs font-semibold text-slate-600">Quantity:</span>
+                <div class="flex sm:inline-flex w-full sm:w-auto items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                  <button type="button" data-qty-btn="muen" class="flex-1 sm:flex-initial text-center px-2 py-1 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs whitespace-nowrap font-mono-sci font-bold bg-slate-900 text-amber-400 shadow-sm">
+                    μ<sub>en</sub>/ρ (Absorption)
+                  </button>
+                  <button type="button" data-qty-btn="murho" class="flex-1 sm:flex-initial text-center px-2 py-1 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs whitespace-nowrap font-mono-sci font-medium text-slate-600 hover:bg-slate-200">
+                    μ/ρ (Total Atten.)
+                  </button>
+                  <button type="button" data-qty-btn="both" class="flex-1 sm:flex-initial text-center px-2 py-1 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs whitespace-nowrap font-mono-sci font-medium text-slate-600 hover:bg-slate-200">
+                    Both (μ<sub>en</sub>/ρ + μ/ρ)
+                  </button>
+                </div>
+              </div>
+              <span class="text-[10px] sm:text-[11px] text-slate-500">
+                External μ/ρ libraries plotted on shared cm²/g axis for reference, comparison &amp; export (non-MCMEG).
+              </span>
+            </div>
+
+            <!-- μ/ρ Reference Libraries Selector (Visible when μ/ρ or Both is active) -->
+            <div id="murho-libraries-wrap" class="hidden flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+              <div class="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1.5 text-[10.5px] sm:text-xs">
+                <span class="font-semibold text-slate-600">μ/ρ Libraries:</span>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer text-cyan-900 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-200 dark:border-cyan-800/70 font-medium">
+                  <input type="checkbox" id="chk-murho-nist" checked class="rounded text-cyan-600 focus:ring-cyan-500" />
+                  <span>NIST SRD 66 + SRD 126 <span class="hidden md:inline text-[10px] opacity-80">(0.05 keV–20 MeV)</span></span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/70 font-medium">
+                  <input type="checkbox" id="chk-murho-epr14" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span>EPRDATA14 <span class="hidden md:inline text-[10px] opacity-80">(EPICS2014 / ENDF/B-VII.1)</span></span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer text-violet-900 dark:text-violet-200 bg-violet-50 dark:bg-violet-950/40 px-2 py-0.5 rounded border border-violet-200 dark:border-violet-800/70 font-medium">
+                  <input type="checkbox" id="chk-murho-epr25" class="rounded text-violet-600 focus:ring-violet-500" />
+                  <span>EPRDATA25 <span class="hidden md:inline text-[10px] opacity-80">(ENDF/B-VIII.1)</span></span>
+                </label>
+              </div>
+              <span id="murho-loading-status" class="hidden text-[10px] sm:text-[11px] font-mono-sci text-amber-700 dark:text-amber-300"></span>
+            </div>
+          </div>
+
           <!-- Dataset Source Selector (Visible when active/compared material has sub-keV MCMEG data) -->
           <div id="dataset-source-bar" class="hidden flex-wrap items-center justify-between gap-1.5 sm:gap-2 pb-2.5 mb-2.5 sm:pb-3 sm:mb-3 border-b border-slate-100">
             <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
@@ -499,7 +542,7 @@
 
             <div class="pt-1.5 sm:pt-2 border-t border-sky-200/70 dark:border-slate-700/80 text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
               <span class="text-amber-600 dark:text-amber-400 font-bold">⚠️ Note:</span>
-              <span>
+              <span id="compare-note-text">
                 This ratio and comparison account exclusively for the mass energy-absorption coefficient (<strong>μ<sub>en</sub>/ρ</strong>), and do not consider the total mass attenuation coefficient (μ/ρ).
               </span>
             </div>
@@ -516,7 +559,7 @@
                   <span>🧮 Log-Log Interpolation Calculator</span>
                 </h3>
                 <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 leading-snug">
-                  Compute exact log-log interpolated values of <strong>μ<sub>en</sub>/ρ</strong> at any intermediate photon energy and plot it on the graph.
+                  Compute exact log-log interpolated values of <strong>μ<sub>en</sub>/ρ</strong> and active <strong>μ/ρ</strong> curves at any intermediate photon energy and plot them on the graph.
                 </p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
@@ -557,13 +600,19 @@
                   58 points
                 </span>
               </div>
-              <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+              <p id="table-subtitle" class="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                 Values of the mass energy-absorption coefficient (μ<sub>en</sub>/ρ) as a function of photon energy.
               </p>
             </div>
 
             <!-- Format Switcher & Export Buttons -->
             <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <select id="select-table-dataset" aria-label="Select tabular dataset" class="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg border border-slate-200 bg-slate-50 text-[10px] sm:text-xs font-mono-sci font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <option value="muen">μen/ρ (MCMEG + NIST 126)</option>
+                <option value="murho_nist">μ/ρ (NIST SRD 66 + SRD 126)</option>
+                <option value="murho_epr14">μ/ρ (EPRDATA14)</option>
+                <option value="murho_epr25">μ/ρ (EPRDATA25)</option>
+              </select>
               <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                 <button type="button" id="btn-table-html" class="px-2 py-1 sm:px-3 sm:py-1 rounded-md text-[10px] sm:text-xs font-semibold bg-slate-900 text-white">
                   HTML Table
@@ -586,13 +635,19 @@
           </div>
 
           <!-- Filter input for table -->
-          <div class="mb-2.5 sm:mb-3 flex items-center justify-between gap-2">
+          <div class="mb-2.5 sm:mb-3 flex flex-wrap items-center justify-between gap-2">
             <input
               type="text"
               id="table-filter-input"
               placeholder="Filter rows by energy (e.g. 1.5, 10, 100)..."
               class="w-full sm:w-80 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
+            <div id="table-truncation-notice" class="hidden items-center gap-2 text-[10.5px] sm:text-xs text-slate-600 dark:text-slate-300 font-mono-sci">
+              <span id="table-truncation-text"></span>
+              <button type="button" id="btn-table-show-all" class="px-2 py-0.5 border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold text-slate-800 dark:text-slate-100">
+                Show all rows
+              </button>
+            </div>
           </div>
 
           <!-- HTML Table View -->
@@ -1053,22 +1108,38 @@
             </ul>
           </div>
 
-          <!-- Dataset Sources Box (Low-Energy MCMEG & High-Energy NIST SRD 126) -->
-          <div class="bg-slate-50 rounded-xl p-3.5 sm:p-5 border border-slate-200 space-y-2.5 sm:space-y-3.5 text-[11px] sm:text-sm text-slate-600 leading-relaxed">
-            <p>
-              <strong class="text-slate-900">Low-Energy Dataset (0.05 keV to 1.0 keV):</strong> Values in the 0.05 keV to 1.0 keV energy range were generated and compiled by the <strong>Monte Carlo Modelling Expert Group (MCMEG)</strong> to provide extended low-energy mass energy-absorption coefficient (<span class="font-mono-sci">μ<sub>en</sub>/ρ</span>) data for research and educational applications.
-            </p>
-            <p>
-              <strong class="text-slate-900">High-Energy Reference Dataset (1 keV to 20 MeV):</strong> Reference values for energies from 1 keV to 20 MeV are reproduced for comparison and continuity purposes from the <strong>National Institute of Standards and Technology (NIST) Standard Reference Database 126</strong>:
-            </p>
-            <div class="pl-3 sm:pl-3.5 border-l-2 border-amber-500/70 text-[11px] sm:text-sm text-slate-600">
-              Hubbell, J.H. and Seltzer, S.M. (2004), <em>Tables of X-Ray Mass Attenuation Coefficients and Mass Energy-Absorption Coefficients</em> (version 1.4). [Online] Available: <a href="https://physics.nist.gov/xaamdi" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-400 underline hover:text-amber-600">https://physics.nist.gov/xaamdi</a> [Accessed: November 2026]. National Institute of Standards and Technology, Gaithersburg, MD.
+          <!-- Dataset Sources Box (Authorial MCMEG & External Reference Libraries) -->
+          <div class="bg-slate-50 rounded-xl p-3.5 sm:p-5 border border-slate-200 space-y-3 sm:space-y-4 text-[11px] sm:text-sm text-slate-600 leading-relaxed">
+            <div>
+              <p>
+                <strong class="text-slate-900">Authorial MCMEG Dataset — Low-Energy μ<sub>en</sub>/ρ (0.05 keV to 1.0 keV):</strong> Values of the mass energy-absorption coefficient (<span class="font-mono-sci">μ<sub>en</sub>/ρ</span>) in the 0.05 keV to 1.0 keV energy window were generated and compiled by the <strong>Monte Carlo Modelling Expert Group (MCMEG)</strong> for research and educational applications.
+              </p>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-200 space-y-2.5">
+              <p>
+                <strong class="text-slate-900">Integrated External Reference Libraries (Not MCMEG Authorial Data):</strong> For comparison, plotting, interpolation, and tabular export over the full 0.05 keV – 20 MeV range, this platform also integrates publicly available standard reference libraries for both <span class="font-mono-sci">μ<sub>en</sub>/ρ</span> and total mass attenuation coefficients (<span class="font-mono-sci">μ/ρ</span>):
+              </p>
+              <div class="pl-3 sm:pl-3.5 border-l-2 border-amber-500/70 space-y-2 text-[11px] sm:text-sm text-slate-600">
+                <p>
+                  <strong class="text-slate-800">NIST SRD 126 (μ<sub>en</sub>/ρ &amp; μ/ρ, 1 keV – 20 MeV):</strong> Hubbell, J.H. and Seltzer, S.M. (2004), <em>Tables of X-Ray Mass Attenuation Coefficients and Mass Energy-Absorption Coefficients</em> (version 1.4). <a href="https://physics.nist.gov/xaamdi" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-400 underline hover:text-amber-600">https://physics.nist.gov/xaamdi</a>. National Institute of Standards and Technology, Gaithersburg, MD.
+                </p>
+                <p>
+                  <strong class="text-slate-800">NIST SRD 66 / FFAST (μ/ρ, ~0.05 keV – 1.0 keV):</strong> Chantler, C.T. et al. (2005), <em>X-Ray Form Factor, Attenuation and Scattering Tables (FFAST, v2.1)</em>, based on <em>J. Phys. Chem. Ref. Data</em> 24, 71–643 (1995) and 29(4), 597–1048 (2000). <a href="https://physics.nist.gov/ffast" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-400 underline hover:text-amber-600">https://physics.nist.gov/ffast</a>.
+                </p>
+                <p>
+                  <strong class="text-slate-800">EPRDATA14 (μ/ρ, 0.05 keV – 20 MeV):</strong> Cullen, D.E. (2015), <em>EPICS2014 / ENDF/B-VII.1 Photoatomic Data Library (eprdata14)</em>, Los Alamos National Laboratory (LANL) Nuclear Data. <a href="https://nucleardata.lanl.gov/ace/eprdata14/" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-400 underline hover:text-amber-600">https://nucleardata.lanl.gov/ace/eprdata14/</a>.
+                </p>
+                <p>
+                  <strong class="text-slate-800">EPRDATA25 (μ/ρ, 0.05 keV – 20 MeV):</strong> Los Alamos National Laboratory (2026), <em>ENDF/B-VIII.1 Photoatomic Library (eprdata25, LA-UR-26-27338)</em>, LANL Nuclear Data. <a href="https://nucleardata.lanl.gov/ace/eprdata25" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-400 underline hover:text-amber-600">https://nucleardata.lanl.gov/ace/eprdata25</a>.
+                </p>
+              </div>
             </div>
           </div>
 
           <!-- Disclaimer Box (Dark Yellow / Amber Style matching Notice) -->
           <div class="p-3 sm:p-4 bg-amber-50/90 border border-amber-300 text-amber-950 dark:bg-amber-950/35 dark:border-amber-700/60 dark:text-amber-200 text-[11px] sm:text-sm leading-relaxed">
-            <strong class="font-semibold">Disclaimer:</strong> While every effort has been made to ensure the accuracy and consistency of the compiled datasets, this tool is provided strictly for academic, scientific, and educational use. Users are advised to verify critical dosimetric parameters against primary standard references before applying them to clinical or regulatory protocols. Copyright for the NIST Standard Reference Data remains with the U.S. Department of Commerce.
+            <strong class="font-semibold">Disclaimer:</strong> While every effort has been made to ensure the accuracy and consistency of the compiled datasets, this tool is provided strictly for academic, scientific, and educational use. Users are advised to verify critical dosimetric parameters against primary standard references before applying them to clinical or regulatory protocols. All integrated external reference datasets remain the property and copyright of their respective originating institutions and authors (including NIST Standard Reference Data under copyright of the U.S. Department of Commerce, as well as the LANL / ENDF/B photoatomic data libraries).
           </div>
 
           <!-- Citation Box -->

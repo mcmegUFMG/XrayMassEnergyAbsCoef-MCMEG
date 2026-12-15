@@ -34,14 +34,28 @@
     logScaleY: true,              // Log Y axis (default true)
     showMcmegRegion: false,       // Highlight 50 eV - 1000 eV MCMEG target window
     datasetSource: "combined",    // 'combined' | 'mcmeg' | 'nist'
+    quantityMode: "muen",         // 'muen' | 'murho' | 'both'
+    muRhoLibs: {
+      nist: true,                 // NIST SRD 66 (<1 keV) + NIST SRD 126 (>=1 keV)
+      eprdata14: false,           // EPICS2014 / ENDF/B-VII.1
+      eprdata25: false            // ENDF/B-VIII.1
+    },
+    tableDataset: "auto",         // 'auto' | 'muen' | 'murho_nist' | 'murho_epr14' | 'murho_epr25'
+    showAllTableRows: false,
     a11yFontScale: localStorage.getItem("mcmeg_a11y_font") || "100",
     a11yColorblind: localStorage.getItem("mcmeg_a11y_colorblind") === "1",
     a11yContrast: localStorage.getItem("mcmeg_a11y_contrast") === "1",
     tableView: "html",            // 'html' | 'ascii'
     searchQuery: "",              // Material search filter
     tableEnergyFilter: "",        // Table energy filter
-    interpolatedPoint: null       // { energy_MeV, yVal, label }
+    interpolatedPoint: null       // { energy_MeV, yVal, label, extraPoints? }
   };
+
+  const muRhoCache = new Map();
+  const muRhoInFlight = new Map();
+  let muRhoStatusMessage = "";
+  let muRhoStatusIsError = false;
+  const TABLE_PREVIEW_LIMIT = 500;
 
   // Unit conversion factors from MeV
   const UNIT_FACTORS = {
@@ -746,34 +760,41 @@
       : formatSci(val, 4);
   }
 
-  // Helper: Log-Log interpolate μ_en/ρ of a material at any target energy_MeV
-  function interpolateMuenAtEnergy(matData, targetMeV) {
-    if (!matData || matData.length === 0) return null;
-    const minE = matData[0].energy_MeV;
-    const maxE = matData[matData.length - 1].energy_MeV;
+  // Shared log-log interpolation helper for any { energy_MeV, [valueKey] } dataset
+  function interpolateLogLog(rows, valueKey, targetMeV) {
+    if (!rows || rows.length === 0) return null;
+    const minE = rows[0].energy_MeV;
+    const maxE = rows[rows.length - 1].energy_MeV;
     if (targetMeV < minE * 0.999999 || targetMeV > maxE * 1.000001) return null;
 
     // Check exact match (preferring the upper side of any edge if duplicated)
-    for (let i = matData.length - 1; i >= 0; i--) {
-      if (Math.abs(matData[i].energy_MeV - targetMeV) / targetMeV < 1e-7) {
-        return matData[i].muen_rho;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const val = rows[i][valueKey];
+      if (val > 0 && Math.abs(rows[i].energy_MeV - targetMeV) / targetMeV < 1e-7) {
+        return val;
       }
     }
 
-    for (let i = 0; i < matData.length - 1; i++) {
-      const e1 = matData[i].energy_MeV;
-      const e2 = matData[i + 1].energy_MeV;
-      if (targetMeV >= e1 && targetMeV <= e2 && e2 > e1) {
+    for (let i = 0; i < rows.length - 1; i++) {
+      const e1 = rows[i].energy_MeV;
+      const e2 = rows[i + 1].energy_MeV;
+      const y1 = rows[i][valueKey];
+      const y2 = rows[i + 1][valueKey];
+      if (targetMeV >= e1 && targetMeV <= e2 && e2 > e1 && y1 > 0 && y2 > 0) {
         const logE = Math.log10(targetMeV);
         const logE1 = Math.log10(e1);
         const logE2 = Math.log10(e2);
         const t = (logE - logE1) / (logE2 - logE1);
-        const logY1 = Math.log10(matData[i].muen_rho);
-        const logY2 = Math.log10(matData[i + 1].muen_rho);
+        const logY1 = Math.log10(y1);
+        const logY2 = Math.log10(y2);
         return Math.pow(10, logY1 + t * (logY2 - logY1));
       }
     }
     return null;
+  }
+
+  function interpolateMuenAtEnergy(matData, targetMeV) {
+    return interpolateLogLog(matData, "muen_rho", targetMeV);
   }
 
   function interpolateMaterialAtEnergy(mat, targetMeV, modeOverride) {
@@ -781,6 +802,269 @@
     const mode = modeOverride || getEffectiveDatasetSource(mat);
     const rows = getMaterialRows(mat, mode);
     return interpolateMuenAtEnergy(rows, targetMeV);
+  }
+
+  // Parse μ/ρ CSV across NIST SRD 66, NIST SRD 126, EPRDATA14, and EPRDATA25 schemas
+  function parseMuRhoCsv(text, rawLibKey) {
+    const lines = text
+      .trim()
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !l.startsWith("#"));
+    if (lines.length < 2) return [];
+
+    const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
+    const energyIdx = 0;
+    const isKeV = headers[0].includes("kev");
+    let valIdx = 1;
+    if (rawLibKey === "nist66") {
+      const totIdx = headers.findIndex((h) => h.includes("mu_rho_tot"));
+      valIdx = totIdx >= 0 ? totIdx : headers.length - 1;
+    } else if (headers.length > 2) {
+      const muIdx = headers.findIndex((h) => h.includes("mu_rho"));
+      valIdx = muIdx >= 0 ? muIdx : 1;
+    }
+
+    const sourceTag =
+      rawLibKey === "nist66"
+        ? "NIST SRD 66"
+        : rawLibKey === "nist126"
+        ? "NIST SRD 126"
+        : rawLibKey === "eprdata14"
+        ? "EPRDATA14"
+        : "EPRDATA25";
+
+    const parsed = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(",");
+      if (cols.length <= valIdx) continue;
+      const eRaw = parseFloat(cols[energyIdx]);
+      const muVal = parseFloat(cols[valIdx]);
+      if (!isNaN(eRaw) && !isNaN(muVal) && eRaw > 0 && muVal > 0) {
+        parsed.push({
+          energy_MeV: isKeV ? eRaw * 1e-3 : eRaw,
+          mu_rho: muVal,
+          source: sourceTag
+        });
+      }
+    }
+    return parsed;
+  }
+
+  async function fetchAndCacheMuRho(mat, rawLibKey) {
+    if (!mat || !mat.muRhoPaths || !mat.muRhoPaths[rawLibKey]) return [];
+    const cacheKey = `${mat.id}:${rawLibKey}`;
+    if (muRhoCache.has(cacheKey)) {
+      return muRhoCache.get(cacheKey);
+    }
+    if (muRhoInFlight.has(cacheKey)) {
+      return muRhoInFlight.get(cacheKey);
+    }
+    if (window.location.protocol === "file:") {
+      throw new Error("FILE_PROTOCOL");
+    }
+
+    const promise = fetch(encodeURI(mat.muRhoPaths[rawLibKey]))
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+      .then((text) => {
+        const rows = parseMuRhoCsv(text, rawLibKey);
+        muRhoCache.set(cacheKey, rows);
+        return rows;
+      })
+      .finally(() => {
+        muRhoInFlight.delete(cacheKey);
+      });
+
+    muRhoInFlight.set(cacheKey, promise);
+    return promise;
+  }
+
+  function getActiveMuRhoLibKeys() {
+    const keys = [];
+    if (state.muRhoLibs.nist) keys.push("murho_nist");
+    if (state.muRhoLibs.eprdata14) keys.push("murho_epr14");
+    if (state.muRhoLibs.eprdata25) keys.push("murho_epr25");
+    return keys;
+  }
+
+  function isMuRhoActiveInPlot() {
+    return state.quantityMode === "murho" || state.quantityMode === "both";
+  }
+
+  function getMuRhoLibMeta(libKey) {
+    const libs = (DB.metadata && DB.metadata.muRhoLibraries) || {};
+    if (libKey === "murho_nist") {
+      return {
+        id: "murho_nist",
+        shortLabel: "NIST SRD 66 + SRD 126",
+        csvLabel: "NIST SRD 66 (<1 keV) + NIST SRD 126 (>=1 keV)",
+        ver: "FFAST v2.1 / SRD126 v1.4",
+        citation: [
+          libs.nist66 ? libs.nist66.citation : "",
+          libs.nist126 ? libs.nist126.citation : ""
+        ]
+          .filter(Boolean)
+          .join(" | "),
+        url: "https://physics.nist.gov/ffast & https://physics.nist.gov/xaamdi"
+      };
+    }
+    if (libKey === "murho_epr14") {
+      const m = libs.eprdata14 || {};
+      return {
+        id: "murho_epr14",
+        shortLabel: "EPRDATA14",
+        csvLabel: m.title || "EPRDATA14 Photoatomic Library (EPICS2014 / ENDF/B-VII.1)",
+        ver: "EPICS2014 / ENDF/B-VII.1",
+        citation: m.citation || "",
+        url: m.url || "https://nucleardata.lanl.gov/ace/eprdata14/"
+      };
+    }
+    const m = libs.eprdata25 || {};
+    return {
+      id: "murho_epr25",
+      shortLabel: "EPRDATA25",
+      csvLabel: m.title || "EPRDATA25 Photoatomic Library (ENDF/B-VIII.1)",
+      ver: "ENDF/B-VIII.1",
+      citation: m.citation || "",
+      url: m.url || "https://nucleardata.lanl.gov/ace/eprdata25"
+    };
+  }
+
+  function getCombinedNistMuRhoSegments(mat) {
+    if (!mat) return { subRows: [], highRows: [], combinedRows: [] };
+    const subAll = muRhoCache.get(`${mat.id}:nist66`) || [];
+    const highAll = muRhoCache.get(`${mat.id}:nist126`) || [];
+    const subRows = subAll.filter((r) => r.energy_MeV < 0.000999999);
+    const highRows = highAll.filter((r) => r.energy_MeV >= 0.000999999);
+    return {
+      subRows,
+      highRows,
+      combinedRows: [...subRows, ...highRows]
+    };
+  }
+
+  function getMuRhoRows(mat, libKey) {
+    if (!mat) return [];
+    if (libKey === "murho_nist") {
+      return getCombinedNistMuRhoSegments(mat).combinedRows;
+    }
+    if (libKey === "murho_epr14") {
+      return muRhoCache.get(`${mat.id}:eprdata14`) || [];
+    }
+    if (libKey === "murho_epr25") {
+      return muRhoCache.get(`${mat.id}:eprdata25`) || [];
+    }
+    return [];
+  }
+
+  function getRawKeysForLib(libKey) {
+    if (libKey === "murho_nist") return ["nist66", "nist126"];
+    if (libKey === "murho_epr14") return ["eprdata14"];
+    if (libKey === "murho_epr25") return ["eprdata25"];
+    return [];
+  }
+
+  async function ensureMuRhoLoadedForMaterials(mats) {
+    const validMats = (mats || []).filter((m) => m && m.muRhoPaths);
+    if (validMats.length === 0) return false;
+
+    const neededRawKeys = new Set();
+    if (isMuRhoActiveInPlot()) {
+      getActiveMuRhoLibKeys().forEach((lk) => {
+        getRawKeysForLib(lk).forEach((rk) => neededRawKeys.add(rk));
+      });
+    }
+    const tableDs = getEffectiveTableDataset();
+    if (tableDs.startsWith("murho_")) {
+      getRawKeysForLib(tableDs).forEach((rk) => neededRawKeys.add(rk));
+    }
+
+    const tasks = [];
+    validMats.forEach((m) => {
+      neededRawKeys.forEach((rk) => {
+        if (!muRhoCache.has(`${m.id}:${rk}`)) {
+          tasks.push(fetchAndCacheMuRho(m, rk));
+        }
+      });
+    });
+
+    if (tasks.length === 0) {
+      muRhoStatusMessage = "";
+      muRhoStatusIsError = false;
+      updateMuRhoStatusBanner();
+      return false;
+    }
+
+    muRhoStatusMessage = `Loading μ/ρ reference files (${tasks.length})...`;
+    muRhoStatusIsError = false;
+    updateMuRhoStatusBanner();
+
+    try {
+      await Promise.all(tasks);
+      muRhoStatusMessage = "";
+      muRhoStatusIsError = false;
+      updateMuRhoStatusBanner();
+      return true;
+    } catch (err) {
+      muRhoStatusIsError = true;
+      muRhoStatusMessage =
+        err && err.message === "FILE_PROTOCOL"
+          ? "Local file:// blocks dynamic CSV fetch; run via HTTP server or GitHub Pages to load μ/ρ libraries."
+          : "Some μ/ρ library files could not be loaded.";
+      updateMuRhoStatusBanner();
+      return false;
+    }
+  }
+
+  function updateMuRhoStatusBanner() {
+    const el = document.getElementById("murho-loading-status");
+    if (!el) return;
+    if (!muRhoStatusMessage) {
+      el.textContent = "";
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = muRhoStatusMessage;
+    el.className = muRhoStatusIsError
+      ? "text-[10px] sm:text-[11px] font-mono-sci text-rose-700 dark:text-rose-400"
+      : "text-[10px] sm:text-[11px] font-mono-sci text-amber-700 dark:text-amber-300";
+    el.classList.remove("hidden");
+  }
+
+  function getEffectiveTableDataset() {
+    if (state.tableDataset && state.tableDataset !== "auto") {
+      return state.tableDataset;
+    }
+    if (state.quantityMode === "murho") {
+      const active = getActiveMuRhoLibKeys();
+      return active[0] || "murho_nist";
+    }
+    return "muen";
+  }
+
+  function buildComparisonMuRhoDataset(libKey) {
+    const matA = getPrimaryActiveMaterial();
+    const matB = getCompareTargetMaterial();
+    if (!matA || !matB) return [];
+    const rowsA = getMuRhoRows(matA, libKey);
+    const rowsB = getMuRhoRows(matB, libKey);
+    if (rowsA.length === 0) return [];
+    return rowsA.map((row) => {
+      const valA = row.mu_rho;
+      const valB = interpolateLogLog(rowsB, "mu_rho", row.energy_MeV);
+      const ratio =
+        valA && valB ? (state.invertRatio ? valB / valA : valA / valB) : null;
+      return {
+        energy_MeV: row.energy_MeV,
+        source: row.source,
+        val_A: valA,
+        val_B: valB,
+        ratio
+      };
+    });
   }
 
   // Compute comparison dataset (Primary Material A vs Target Material B) across Material A's energy grid
@@ -922,23 +1206,18 @@
     const renderMaterialStatusBadge = (item) => {
       if (hasSubKeVData(item)) {
         return `<span class="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60">
-                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span> MCMEG (0.05–1 keV) + NIST (>1 keV)
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span> ★ MCMEG + Refs (μₑₙ/ρ · μ/ρ)
                 </span>
                 <span class="xl:hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] leading-tight font-semibold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60">
                   <span class="flex flex-col items-center">
-                    <span>MCMEG</span>
-                    <span class="font-mono-sci font-normal text-[7.5px] opacity-90">(0.05–1 keV)</span>
-                  </span>
-                  <span>+</span>
-                  <span class="flex flex-col items-center">
-                    <span>NIST</span>
-                    <span class="font-mono-sci font-normal text-[7.5px] opacity-90">(>1 keV)</span>
+                    <span>★ MCMEG</span>
+                    <span class="font-mono-sci font-normal text-[7.5px] opacity-90">+ μ/ρ Refs</span>
                   </span>
                 </span>`;
       }
       if (item.status === "available") {
         return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] sm:text-[9.5px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700/50">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> NIST (≥1 keV)
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> μₑₙ/ρ · μ/ρ
                 </span>`;
       }
       return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-slate-100 text-slate-500">
@@ -1206,12 +1485,68 @@
     renderMaterialSelector();
     renderMaterialHeaderAndDetails();
     if (hasData) {
+      renderQuantityControlsBar();
       renderDatasetSourceBar();
       renderCompareSubbar();
       renderLogLogChart();
       renderDataTable();
+      const matsToLoad = [primaryMat];
+      if (state.compareMode && state.compareTargetId) {
+        const cmpMat = getMaterialById(state.compareTargetId);
+        if (cmpMat) matsToLoad.push(cmpMat);
+      }
+      ensureMuRhoLoadedForMaterials(matsToLoad).then((loaded) => {
+        if (loaded) {
+          renderCompareSubbar();
+          renderLogLogChart();
+          renderDataTable();
+        }
+      });
     }
     clearInterpolationResult();
+  }
+
+  function renderQuantityControlsBar() {
+    document.querySelectorAll("[data-qty-btn]").forEach((b) => {
+      const isCurrent = b.getAttribute("data-qty-btn") === state.quantityMode;
+      b.className = isCurrent
+        ? "flex-1 sm:flex-initial text-center px-2 py-1 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs whitespace-nowrap font-mono-sci font-bold bg-slate-900 text-amber-400 shadow-sm"
+        : "flex-1 sm:flex-initial text-center px-2 py-1 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs whitespace-nowrap font-mono-sci font-medium text-slate-600 hover:bg-slate-200";
+    });
+
+    const libsWrap = document.getElementById("murho-libraries-wrap");
+    if (libsWrap) {
+      const showLibs = isMuRhoActiveInPlot();
+      libsWrap.classList.toggle("hidden", !showLibs);
+      libsWrap.classList.toggle("flex", showLibs);
+    }
+
+    const chkNist = document.getElementById("chk-murho-nist");
+    const chkEpr14 = document.getElementById("chk-murho-epr14");
+    const chkEpr25 = document.getElementById("chk-murho-epr25");
+    if (chkNist) chkNist.checked = Boolean(state.muRhoLibs.nist);
+    if (chkEpr14) chkEpr14.checked = Boolean(state.muRhoLibs.eprdata14);
+    if (chkEpr25) chkEpr25.checked = Boolean(state.muRhoLibs.eprdata25);
+
+    const cmpNote = document.getElementById("compare-note-text");
+    if (cmpNote) {
+      if (state.quantityMode === "murho") {
+        cmpNote.innerHTML =
+          "Comparison currently displays total mass attenuation coefficient (<strong>μ/ρ</strong>) from selected external reference libraries (not MCMEG simulations).";
+      } else if (state.quantityMode === "both") {
+        cmpNote.innerHTML =
+          "Comparing both mass energy-absorption (<strong>μ<sub>en</sub>/ρ</strong>) and selected external reference total mass attenuation (<strong>μ/ρ</strong>) curves on the shared axis.";
+      } else {
+        cmpNote.innerHTML =
+          "This ratio and comparison account exclusively for the mass energy-absorption coefficient (<strong>μ<sub>en</sub>/ρ</strong>), and do not consider the total mass attenuation coefficient (μ/ρ).";
+      }
+    }
+
+    const tableSel = document.getElementById("select-table-dataset");
+    if (tableSel) {
+      const eff = getEffectiveTableDataset();
+      if (tableSel.value !== eff) tableSel.value = eff;
+    }
   }
 
   // Update Dataset View Bar (MCMEG + NIST / MCMEG only / NIST only)
@@ -1222,7 +1557,9 @@
 
     const matA = getPrimaryActiveMaterial();
     const matB = state.compareMode ? getCompareTargetMaterial() : null;
-    const showBar = hasSubKeVData(matA) || (state.compareMode && hasSubKeVData(matB));
+    const showBar =
+      state.quantityMode !== "murho" &&
+      (hasSubKeVData(matA) || (state.compareMode && hasSubKeVData(matB)));
 
     if (!showBar) {
       bar.classList.add("hidden");
@@ -1330,9 +1667,10 @@
 
     const numLabel = state.invertRatio ? shortB : shortA;
     const denLabel = state.invertRatio ? shortA : shortB;
+    const ratioQtyHtml = state.quantityMode === "murho" ? "μ/ρ" : "μ<sub>en</sub>/ρ";
 
     btnOverlay.innerHTML = `📈 Overlay Curves (${shortA} &amp; ${shortB})`;
-    btnRatio.innerHTML = `➗ Ratio Curve: (μ<sub>en</sub>/ρ)<sub>${numLabel}</sub> / (μ<sub>en</sub>/ρ)<sub>${denLabel}</sub>`;
+    btnRatio.innerHTML = `➗ Ratio Curve: (${ratioQtyHtml})<sub>${numLabel}</sub> / (${ratioQtyHtml})<sub>${denLabel}</sub>`;
 
     if (state.comparePlotType === "overlay") {
       btnOverlay.className =
@@ -1340,7 +1678,12 @@
       btnRatio.className =
         "px-2 py-1 sm:px-3 sm:py-1.5 rounded-md text-[10px] sm:text-xs font-medium text-slate-700 hover:bg-slate-100 transition";
       btnSwap.classList.add("hidden");
-      summaryEl.innerHTML = `<span class="text-slate-600">Showing both <strong>μ<sub>en</sub>/ρ</strong> curves on the same Log-Log graph.</span>`;
+      summaryEl.innerHTML =
+        state.quantityMode === "murho"
+          ? `<span class="text-slate-600">Showing <strong>μ/ρ</strong> curves on the same Log-Log graph.</span>`
+          : state.quantityMode === "both"
+          ? `<span class="text-slate-600">Showing <strong>μ<sub>en</sub>/ρ</strong> and <strong>μ/ρ</strong> curves on the same Log-Log graph.</span>`
+          : `<span class="text-slate-600">Showing both <strong>μ<sub>en</sub>/ρ</strong> curves on the same Log-Log graph.</span>`;
     } else {
       btnRatio.className =
         "px-2 py-1 sm:px-3 sm:py-1.5 rounded-md text-[10px] sm:text-xs font-semibold bg-amber-500 text-slate-950 transition shadow-sm";
@@ -1349,7 +1692,13 @@
       btnSwap.classList.remove("hidden");
 
       // Compute peak ratio for summary
-      const compRows = buildComparisonDataset().filter((r) => r.ratio !== null);
+      let compRows = [];
+      if (state.quantityMode === "murho") {
+        const lk = getActiveMuRhoLibKeys()[0] || "murho_nist";
+        compRows = buildComparisonMuRhoDataset(lk).filter((r) => r.ratio !== null);
+      } else {
+        compRows = buildComparisonDataset().filter((r) => r.ratio !== null);
+      }
       if (compRows.length > 0) {
         let maxRow = compRows[0];
         let minRow = compRows[0];
@@ -1363,6 +1712,8 @@
           <span class="mx-1.5 text-slate-300">|</span>
           <span>Min: <strong>${minRow.ratio.toFixed(3)}×</strong></span>
         `;
+      } else {
+        summaryEl.innerHTML = `<span class="text-slate-500">Select a μ/ρ library to compute ratio.</span>`;
       }
     }
   }
@@ -1606,8 +1957,144 @@
       }
     }
 
+    // Helper to build μ/ρ reference library trace(s) on the shared cm²/g axis
+    function addMuRhoTraces(mat, slot = "single") {
+      if (!mat) return;
+      const shortName = mat.symbol || mat.shortName || mat.name;
+
+      const getColors = () => {
+        if (isCb) {
+          if (slot === "matB") {
+            return {
+              nist66: isDark ? "#f472b6" : "#cc79a7",
+              nist126: isDark ? "#f9a8d4" : "#994f88",
+              epr14: isDark ? "#67e8f9" : "#009e73",
+              epr25: isDark ? "#fde047" : "#d55e00"
+            };
+          }
+          return {
+            nist66: isDark ? "#56b4e9" : "#0072b2",
+            nist126: isDark ? "#7dd3fc" : "#0369a1",
+            epr14: isDark ? "#34d399" : "#009e73",
+            epr25: isDark ? "#fb923c" : "#d55e00"
+          };
+        }
+        if (slot === "matB") {
+          return {
+            nist66: isDark ? "#38bdf8" : "#0284c7",
+            nist126: isDark ? "#0ea5e9" : "#0369a1",
+            epr14: isDark ? "#2dd4bf" : "#0f766e",
+            epr25: isDark ? "#c084fc" : "#7e22ce"
+          };
+        }
+        return {
+          nist66: isDark ? "#22d3ee" : "#0891b2",
+          nist126: isDark ? "#06b6d4" : "#0e7490",
+          epr14: isDark ? "#34d399" : "#059669",
+          epr25: isDark ? "#a78bfa" : "#7c3aed"
+        };
+      };
+
+      const cols = getColors();
+
+      if (state.muRhoLibs.nist) {
+        const seg = getCombinedNistMuRhoSegments(mat);
+        const legendGroup = `${mat.id}-murho-nist`;
+        const dashSub = slot === "matB" ? "dot" : "dash";
+        const dashHigh = slot === "matB" ? "dashdot" : "dash";
+
+        if (seg.subRows.length > 0 && seg.highRows.length > 0) {
+          const anchor = seg.subRows[seg.subRows.length - 1];
+          const first = seg.highRows[0];
+          traces.push({
+            x: [anchor.energy_MeV * factor, first.energy_MeV * factor],
+            y: [anchor.mu_rho, first.mu_rho],
+            mode: "lines",
+            showlegend: false,
+            legendgroup: legendGroup,
+            hoverinfo: "skip",
+            line: { color: cols.nist126, width: 2.2, dash: dashHigh }
+          });
+        }
+
+        if (seg.subRows.length > 0) {
+          traces.push({
+            x: seg.subRows.map((r) => r.energy_MeV * factor),
+            y: seg.subRows.map((r) => r.mu_rho),
+            mode: "lines+markers",
+            marker: { size: 4, color: cols.nist66, symbol: "diamond-open" },
+            name: `${shortName} — μ/ρ NIST SRD 66 (<1 keV)`,
+            legendgroup: legendGroup,
+            line: { color: cols.nist66, width: 2.2, dash: dashSub },
+            hovertemplate:
+              `<b>${mat.name}</b> (NIST SRD 66 / FFAST)<br>` +
+              `Energy: %{x:.4g} ${unitLabel}<br>` +
+              `<b>μ/ρ</b>: %{y:.4e} cm²/g<extra></extra>`
+          });
+        }
+
+        if (seg.highRows.length > 0) {
+          traces.push({
+            x: seg.highRows.map((r) => r.energy_MeV * factor),
+            y: seg.highRows.map((r) => r.mu_rho),
+            mode: "lines+markers",
+            marker: { size: 4, color: cols.nist126, symbol: "square-open" },
+            name: `${shortName} — μ/ρ NIST SRD 126 (≥1 keV)`,
+            legendgroup: legendGroup,
+            line: { color: cols.nist126, width: 2.2, dash: dashHigh },
+            hovertemplate:
+              `<b>${mat.name}</b> (NIST SRD 126)<br>` +
+              `Energy: %{x:.4g} ${unitLabel}<br>` +
+              `<b>μ/ρ</b>: %{y:.4e} cm²/g<extra></extra>`
+          });
+        }
+      }
+
+      if (state.muRhoLibs.eprdata14) {
+        const rows14 = getMuRhoRows(mat, "murho_epr14");
+        if (rows14.length > 0) {
+          traces.push({
+            x: rows14.map((r) => r.energy_MeV * factor),
+            y: rows14.map((r) => r.mu_rho),
+            mode: "lines",
+            name: `${shortName} — μ/ρ EPRDATA14`,
+            line: { color: cols.epr14, width: 2.1, dash: slot === "matB" ? "dot" : "dashdot" },
+            hovertemplate:
+              `<b>${mat.name}</b> (EPRDATA14 · ENDF/B-VII.1)<br>` +
+              `Energy: %{x:.4g} ${unitLabel}<br>` +
+              `<b>μ/ρ</b>: %{y:.4e} cm²/g<extra></extra>`
+          });
+        }
+      }
+
+      if (state.muRhoLibs.eprdata25) {
+        const rows25 = getMuRhoRows(mat, "murho_epr25");
+        if (rows25.length > 0) {
+          traces.push({
+            x: rows25.map((r) => r.energy_MeV * factor),
+            y: rows25.map((r) => r.mu_rho),
+            mode: "lines",
+            name: `${shortName} — μ/ρ EPRDATA25`,
+            line: { color: cols.epr25, width: 2.1, dash: slot === "matB" ? "dash" : "longdash" },
+            hovertemplate:
+              `<b>${mat.name}</b> (EPRDATA25 · ENDF/B-VIII.1)<br>` +
+              `Energy: %{x:.4g} ${unitLabel}<br>` +
+              `<b>μ/ρ</b>: %{y:.4e} cm²/g<extra></extra>`
+          });
+        }
+      }
+    }
+
     let plotTitle = "";
     let yAxisTitle = "";
+    const showMuen = state.quantityMode === "muen" || state.quantityMode === "both";
+    const showMurho = isMuRhoActiveInPlot();
+    const sharedCoefYAxisTitle =
+      state.quantityMode === "both"
+        ? `Mass Coefficients (μ<sub>en</sub>/ρ , μ/ρ), cm²/g`
+        : state.quantityMode === "murho"
+        ? `μ/ρ, cm²/g`
+        : `μ<sub>en</sub>/ρ, cm²/g`;
 
     const matA = getPrimaryActiveMaterial();
     const matB = getCompareTargetMaterial();
@@ -1615,53 +2102,83 @@
     const shortB = getShortMatLabel(matB);
 
     if (state.compareMode && state.comparePlotType === "ratio") {
-      // RATIO PLOT: (μ_en/ρ)_A / (μ_en/ρ)_B (or inverted)
-      const compRows = buildComparisonDataset().filter((r) => r.ratio !== null);
-      const xVals = compRows.map((r) => r.energy_MeV * factor);
-      const yRatio = compRows.map((r) => r.ratio);
-
+      // RATIO PLOT: (coef)_A / (coef)_B (or inverted)
       const numName = state.invertRatio ? getFullMatLabel(matB) : getFullMatLabel(matA);
       const denName = state.invertRatio ? getFullMatLabel(matA) : getFullMatLabel(matB);
       const numShort = state.invertRatio ? shortB : shortA;
       const denShort = state.invertRatio ? shortA : shortB;
-      const ratioSymbol = `(μ<sub>en</sub>/ρ)<sub>${numShort}</sub> / (μ<sub>en</sub>/ρ)<sub>${denShort}</sub>`;
 
-      const ratioColor = isCb
-        ? isDark
-          ? "#cc79a7"
-          : "#0072b2"
-        : isDark
-        ? "#34d399"
-        : "#059669";
+      let xMinShape = null;
+      let xMaxShape = null;
 
-      traces.push({
-        x: xVals,
-        y: yRatio,
-        mode: "lines+markers",
-        marker: {
-          size: 5,
-          color: ratioColor
-        },
-        name: `Ratio: ${ratioSymbol}`,
-        line: {
-          color: ratioColor,
-          width: 2.8,
-          dash: "solid"
-        },
-        hovertemplate:
-          `<b>Ratio: ${numShort} / ${denShort}</b><br>` +
-          `Energy: %{x:.4g} ${unitLabel}<br>` +
-          `<b>Ratio</b>: %{y:.4f}×<extra></extra>`
-      });
+      if (showMuen) {
+        const compRows = buildComparisonDataset().filter((r) => r.ratio !== null);
+        const xVals = compRows.map((r) => r.energy_MeV * factor);
+        const yRatio = compRows.map((r) => r.ratio);
+        const ratioSymbol = `(μ<sub>en</sub>/ρ)<sub>${numShort}</sub> / (μ<sub>en</sub>/ρ)<sub>${denShort}</sub>`;
+        const ratioColor = isCb
+          ? isDark ? "#cc79a7" : "#0072b2"
+          : isDark ? "#34d399" : "#059669";
+
+        if (xVals.length > 0) {
+          xMinShape = xVals[0];
+          xMaxShape = xVals[xVals.length - 1];
+        }
+
+        traces.push({
+          x: xVals,
+          y: yRatio,
+          mode: "lines+markers",
+          marker: { size: 5, color: ratioColor },
+          name: `Ratio (μ<sub>en</sub>/ρ): ${numShort}/${denShort}`,
+          line: { color: ratioColor, width: 2.8, dash: "solid" },
+          hovertemplate:
+            `<b>μ<sub>en</sub>/ρ Ratio: ${numShort} / ${denShort}</b><br>` +
+            `Energy: %{x:.4g} ${unitLabel}<br>` +
+            `<b>Ratio</b>: %{y:.4f}×<extra></extra>`
+        });
+      }
+
+      if (showMurho) {
+        const activeLibs = getActiveMuRhoLibKeys();
+        const ratioPalette = {
+          murho_nist: { color: isDark ? "#22d3ee" : "#0891b2", dash: "dash" },
+          murho_epr14: { color: isDark ? "#fbbf24" : "#d97706", dash: "dashdot" },
+          murho_epr25: { color: isDark ? "#a78bfa" : "#7c3aed", dash: "longdash" }
+        };
+        activeLibs.forEach((lk) => {
+          const rRows = buildComparisonMuRhoDataset(lk).filter((r) => r.ratio !== null);
+          if (rRows.length === 0) return;
+          const xVals = rRows.map((r) => r.energy_MeV * factor);
+          if (xMinShape === null && xVals.length > 0) {
+            xMinShape = xVals[0];
+            xMaxShape = xVals[xVals.length - 1];
+          }
+          const style = ratioPalette[lk] || { color: "#0891b2", dash: "dash" };
+          const meta = getMuRhoLibMeta(lk);
+          traces.push({
+            x: xVals,
+            y: rRows.map((r) => r.ratio),
+            mode: lk === "murho_nist" ? "lines+markers" : "lines",
+            ...(lk === "murho_nist" ? { marker: { size: 4, color: style.color, symbol: "diamond-open" } } : {}),
+            name: `Ratio (μ/ρ ${meta.shortLabel}): ${numShort}/${denShort}`,
+            line: { color: style.color, width: 2.3, dash: style.dash },
+            hovertemplate:
+              `<b>μ/ρ Ratio (${meta.shortLabel}): ${numShort} / ${denShort}</b><br>` +
+              `Energy: %{x:.4g} ${unitLabel}<br>` +
+              `<b>Ratio</b>: %{y:.4f}×<extra></extra>`
+          });
+        });
+      }
 
       // Reference horizontal line at Ratio = 1.0
-      if (xVals.length > 1) {
+      if (xMinShape !== null && xMaxShape !== null) {
         shapes.push({
           type: "line",
           xref: "x",
           yref: "y",
-          x0: xVals[0],
-          x1: xVals[xVals.length - 1],
+          x0: xMinShape,
+          x1: xMaxShape,
           y0: 1,
           y1: 1,
           line: {
@@ -1672,56 +2189,80 @@
         });
       }
 
-      plotTitle = `Ratio of Mass Energy-Absorption Coefficients: ${numName} / ${denName}`;
-      yAxisTitle = `Ratio ${ratioSymbol}`;
+      const qtyTitle =
+        state.quantityMode === "murho"
+          ? "Mass Attenuation Coefficients (μ/ρ)"
+          : state.quantityMode === "both"
+          ? "Mass Absorption & Attenuation Ratios"
+          : "Mass Energy-Absorption Coefficients";
+      plotTitle = `Ratio of ${qtyTitle}: ${numName} / ${denName}`;
+      yAxisTitle =
+        state.quantityMode === "murho"
+          ? `Ratio (μ/ρ)<sub>${numShort}</sub> / (μ/ρ)<sub>${denShort}</sub>`
+          : `Ratio (${numShort} / ${denShort})`;
     } else if (state.compareMode && state.comparePlotType === "overlay") {
       // OVERLAY PLOT: Primary Material A vs Target Material B
-      if (isCb) {
-        addMuenTrace(matA, isDark ? "#56b4e9" : "#0072b2", isDark ? "#fbbf24" : "#e69f00", "solid");
-        addMuenTrace(matB, isDark ? "#f472b6" : "#cc79a7", isDark ? "#fb923c" : "#d55e00", "dot");
-      } else {
-        addMuenTrace(matA, isDark ? "#fb7185" : "#e11d48", isDark ? "#fbbf24" : "#d97706");
-        addMuenTrace(matB, isDark ? "#38bdf8" : "#0284c7", isDark ? "#34d399" : "#059669");
+      if (showMuen) {
+        if (isCb) {
+          addMuenTrace(matA, isDark ? "#56b4e9" : "#0072b2", isDark ? "#fbbf24" : "#e69f00", "solid");
+          addMuenTrace(matB, isDark ? "#f472b6" : "#cc79a7", isDark ? "#fb923c" : "#d55e00", "dot");
+        } else {
+          addMuenTrace(matA, isDark ? "#fb7185" : "#e11d48", isDark ? "#fbbf24" : "#d97706");
+          addMuenTrace(matB, isDark ? "#38bdf8" : "#0284c7", isDark ? "#34d399" : "#059669");
+        }
+      }
+      if (showMurho) {
+        addMuRhoTraces(matA, "single");
+        addMuRhoTraces(matB, "matB");
       }
 
       plotTitle = `Comparison: ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`;
-      yAxisTitle = `μ<sub>en</sub>/ρ, cm²/g`;
+      yAxisTitle = sharedCoefYAxisTitle;
     } else {
-      // SINGLE MATERIAL PLOT (NIST curve in black in Light Mode, high-contrast light in Dark Mode)
-      const mainColor = isCb
-        ? isDark
-          ? "#56b4e9"
-          : "#0072b2"
-        : isDark
-        ? "#e2e8f0"
-        : "#111827";
-      addMuenTrace(primaryMat, mainColor);
+      // SINGLE MATERIAL PLOT
+      if (showMuen) {
+        const mainColor = isCb
+          ? isDark ? "#56b4e9" : "#0072b2"
+          : isDark ? "#e2e8f0" : "#111827";
+        addMuenTrace(primaryMat, mainColor);
+      }
+      if (showMurho) {
+        addMuRhoTraces(primaryMat, "single");
+      }
 
       plotTitle =
         primaryMat.category === "elemental"
           ? `Z = ${primaryMat.z}. ${primaryMat.name.toUpperCase()} (${primaryMat.symbol})`
           : `${primaryMat.name.toUpperCase()}`;
-      yAxisTitle = `μ<sub>en</sub>/ρ, cm²/g`;
+      yAxisTitle = sharedCoefYAxisTitle;
     }
 
-    // Highlight Interpolated Point if user calculated one
+    // Highlight Interpolated Point(s) if user calculated one
     if (state.interpolatedPoint) {
       const pt = state.interpolatedPoint;
-      traces.push({
-        x: [pt.energy_MeV * factor],
-        y: [pt.yVal],
-        mode: "markers",
-        name: `Interpolated (${formatEnergy(pt.energy_MeV, state.energyUnit)} ${unitLabel})`,
-        marker: {
-          size: 12,
-          symbol: "star",
-          color: isDark ? "#a78bfa" : "#7c3aed",
-          line: { color: isDark ? "#0f172a" : "#ffffff", width: 1.5 }
-        },
-        hovertemplate:
-          `<b>Interpolated (${pt.label})</b><br>` +
-          `Energy: %{x:.5g} ${unitLabel}<br>` +
-          `<b>Value</b>: %{y:.4e}<extra></extra>`
+      const pts = Array.isArray(pt.points) && pt.points.length > 0
+        ? pt.points
+        : pt.yVal !== null && pt.yVal !== undefined
+        ? [{ yVal: pt.yVal, label: pt.label, symbol: "star", color: isDark ? "#a78bfa" : "#7c3aed" }]
+        : [];
+      pts.forEach((p) => {
+        if (p.yVal === null || p.yVal === undefined || isNaN(p.yVal)) return;
+        traces.push({
+          x: [pt.energy_MeV * factor],
+          y: [p.yVal],
+          mode: "markers",
+          name: `Interpolated ${p.label} (${formatEnergy(pt.energy_MeV, state.energyUnit)} ${unitLabel})`,
+          marker: {
+            size: 11,
+            symbol: p.symbol || "star",
+            color: p.color || (isDark ? "#a78bfa" : "#7c3aed"),
+            line: { color: isDark ? "#0f172a" : "#ffffff", width: 1.5 }
+          },
+          hovertemplate:
+            `<b>Interpolated (${p.label})</b><br>` +
+            `Energy: %{x:.5g} ${unitLabel}<br>` +
+            `<b>Value</b>: %{y:.4e}<extra></extra>`
+        });
       });
     }
 
@@ -1899,8 +2440,8 @@
       toImageButtonOptions: {
         format: "png",
         filename: state.compareMode
-          ? `MCMEG_Compare_Au_Water_${state.comparePlotType}`
-          : `MCMEG_${primaryMat.id}_muen_rho`,
+          ? `MCMEG_Compare_${matA.id}_${matB.id}_${state.quantityMode}_${state.comparePlotType}`
+          : `MCMEG_${primaryMat.id}_${state.quantityMode}`,
         height: 750,
         width: 1100,
         scale: 2
@@ -1929,6 +2470,33 @@
     const unit = UNIT_LABELS[state.energyUnit];
     const filterStr = state.tableEnergyFilter.trim().toLowerCase();
 
+    const tableSel = document.getElementById("select-table-dataset");
+    const tableSubEl = document.getElementById("table-subtitle");
+    const truncNotice = document.getElementById("table-truncation-notice");
+    const truncText = document.getElementById("table-truncation-text");
+    const btnShowAll = document.getElementById("btn-table-show-all");
+
+    const effDs = getEffectiveTableDataset();
+    if (tableSel && tableSel.value !== effDs) {
+      tableSel.value = effDs;
+    }
+
+    const isMuRhoTable = effDs.startsWith("murho_");
+    const muRhoMeta = isMuRhoTable ? getMuRhoLibMeta(effDs) : null;
+
+    if (tableSubEl) {
+      tableSubEl.innerHTML = isMuRhoTable
+        ? `Values of the total mass attenuation coefficient (<strong>μ/ρ</strong>) from external reference library <strong>${muRhoMeta.shortLabel}</strong> (non-MCMEG).`
+        : `Values of the mass energy-absorption coefficient (<strong>μ<sub>en</sub>/ρ</strong>) as a function of photon energy.`;
+    }
+
+    const hideTruncationNotice = () => {
+      if (truncNotice) {
+        truncNotice.classList.add("hidden");
+        truncNotice.classList.remove("flex");
+      }
+    };
+
     if (state.compareMode) {
       const matA = getPrimaryActiveMaterial();
       const matB = getCompareTargetMaterial();
@@ -1937,10 +2505,13 @@
       const ratioHeaderLabel = state.invertRatio
         ? `Ratio (${shortB} / ${shortA})`
         : `Ratio (${shortA} / ${shortB})`;
+      const coefSym = isMuRhoTable ? "μ/ρ" : "μ<sub>en</sub>/ρ";
 
       if (tableTitle) {
         tableTitle.className = "text-emerald-700 dark:text-emerald-400 font-mono-sci";
-        tableTitle.textContent = `Comparison: ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`;
+        tableTitle.textContent = isMuRhoTable
+          ? `Comparison: ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)} (μ/ρ · ${muRhoMeta.shortLabel})`
+          : `Comparison: ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`;
       }
 
       if (theadRow) {
@@ -1949,10 +2520,10 @@
             Energy <span class="font-mono-sci text-slate-500">(${unit})</span>
           </th>
           <th class="py-2 px-2.5 sm:py-2.5 sm:px-4 text-right">
-            μ<sub>en</sub>/ρ [${shortA}] <span class="font-mono-sci text-slate-500">(cm²/g)</span>
+            ${coefSym} [${shortA}] <span class="font-mono-sci text-slate-500">(cm²/g)</span>
           </th>
           <th class="py-2 px-2.5 sm:py-2.5 sm:px-4 text-right">
-            μ<sub>en</sub>/ρ [${shortB}] <span class="font-mono-sci text-slate-500">(cm²/g)</span>
+            ${coefSym} [${shortB}] <span class="font-mono-sci text-slate-500">(cm²/g)</span>
           </th>
           <th class="py-2 px-2.5 sm:py-2.5 sm:px-4 text-right text-amber-700">
             ${ratioHeaderLabel}
@@ -1960,7 +2531,10 @@
         `;
       }
 
-      const compRows = buildComparisonDataset().filter((row) => {
+      const rawComp = isMuRhoTable
+        ? buildComparisonMuRhoDataset(effDs)
+        : buildComparisonDataset();
+      const compRows = rawComp.filter((row) => {
         if (!filterStr) return true;
         const eFormatted = formatEnergy(row.energy_MeV, state.energyUnit).toLowerCase();
         return eFormatted.includes(filterStr);
@@ -1973,18 +2547,40 @@
       if (state.tableView === "html") {
         htmlWrap.classList.remove("hidden");
         asciiWrap.classList.add("hidden");
-        const matAHasSub = getEffectiveDatasetSource(matA) !== "nist" && hasSubKeVData(matA);
+        const matAHasSub =
+          !isMuRhoTable && getEffectiveDatasetSource(matA) !== "nist" && hasSubKeVData(matA);
+        const showSrcBadge = matAHasSub || effDs === "murho_nist";
+
+        const shouldCap = !state.showAllTableRows && compRows.length > TABLE_PREVIEW_LIMIT;
+        const displayRows = shouldCap ? compRows.slice(0, TABLE_PREVIEW_LIMIT) : compRows;
+        if (truncNotice && truncText && btnShowAll) {
+          if (compRows.length > TABLE_PREVIEW_LIMIT) {
+            truncNotice.classList.remove("hidden");
+            truncNotice.classList.add("flex");
+            truncText.textContent = shouldCap
+              ? `Previewing first ${TABLE_PREVIEW_LIMIT} of ${compRows.length} rows`
+              : `Showing all ${compRows.length} rows`;
+            btnShowAll.textContent = shouldCap ? "Show all rows" : `Show first ${TABLE_PREVIEW_LIMIT}`;
+          } else {
+            hideTruncationNotice();
+          }
+        }
+
         const tbody = document.getElementById("data-table-tbody");
-        tbody.innerHTML = compRows
+        tbody.innerHTML = displayRows
           .map((row) => {
             const eDisplay = formatEnergy(row.energy_MeV, state.energyUnit);
-            const aDisplay = formatSci(row.muen_A, 3);
-            const bDisplay = formatSci(row.muen_B, 3);
+            const valA = isMuRhoTable ? row.val_A : row.muen_A;
+            const valB = isMuRhoTable ? row.val_B : row.muen_B;
+            const aDisplay = formatSci(valA, 3);
+            const bDisplay = formatSci(valB, 3);
             const ratioDisplay = row.ratio !== null ? row.ratio.toFixed(4) : "—";
-            const srcBadge = matAHasSub
+            const srcBadge = showSrcBadge
               ? `<span class="ml-1 sm:ml-1.5 px-1 sm:px-1.5 py-0.5 text-[8px] sm:text-[9px] font-semibold ${
                   row.source === "MCMEG"
                     ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60"
+                    : row.source === "NIST SRD 66"
+                    ? "bg-cyan-100 text-cyan-900 border border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-200 dark:border-cyan-700/60"
                     : "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
                 }">${row.source}</span>`
               : "";
@@ -2007,6 +2603,7 @@
           })
           .join("");
       } else {
+        hideTruncationNotice();
         htmlWrap.classList.add("hidden");
         asciiWrap.classList.remove("hidden");
         const asciiPre = document.getElementById("ascii-output-box");
@@ -2015,17 +2612,23 @@
       return;
     }
 
-    // Standard Single-Material Table (Energy & μ_en/ρ, plus Source column when sub-keV MCMEG data is active)
-    const activeHasSub = getEffectiveDatasetSource(activeMat) !== "nist" && hasSubKeVData(activeMat);
+    // Standard Single-Material Table (Energy & μ_en/ρ OR μ/ρ)
+    const activeHasSub =
+      !isMuRhoTable && getEffectiveDatasetSource(activeMat) !== "nist" && hasSubKeVData(activeMat);
+    const showSourceCol = activeHasSub || effDs === "murho_nist";
+
     if (tableTitle) {
       tableTitle.className =
         activeMat.category === "elemental"
           ? "text-rose-700 dark:text-rose-400 font-mono-sci"
           : "text-sky-700 dark:text-sky-300 font-mono-sci";
-      tableTitle.textContent =
+      const baseTitle =
         activeMat.category === "elemental"
           ? `${activeMat.name} (Z = ${activeMat.z})`
           : activeMat.name;
+      tableTitle.textContent = isMuRhoTable
+        ? `${baseTitle} — ${muRhoMeta.shortLabel}`
+        : baseTitle;
     }
 
     if (theadRow) {
@@ -2034,20 +2637,27 @@
           Energy <span id="table-energy-unit-label" class="font-mono-sci text-slate-500">(${unit})</span>
         </th>
         ${
-          activeHasSub
+          showSourceCol
             ? `<th class="py-2 px-2.5 sm:py-2.5 sm:px-4 text-center">Source</th>`
             : ""
         }
         <th class="py-2 px-2.5 sm:py-2.5 sm:px-4 text-right">
-          μ<sub>en</sub>/ρ <span class="font-mono-sci text-slate-500">(cm²/g)</span>
+          ${isMuRhoTable ? "μ/ρ" : "μ<sub>en</sub>/ρ"} <span class="font-mono-sci text-slate-500">(cm²/g)</span>
         </th>
       `;
     }
 
-    const filteredRows = getMaterialRows(activeMat).filter((row) => {
+    const baseRows = isMuRhoTable
+      ? getMuRhoRows(activeMat, effDs)
+      : getMaterialRows(activeMat);
+
+    const filteredRows = baseRows.filter((row) => {
       if (!filterStr) return true;
       const eFormatted = formatEnergy(row.energy_MeV, state.energyUnit).toLowerCase();
-      return eFormatted.includes(filterStr) || row.source.toLowerCase().includes(filterStr);
+      return (
+        eFormatted.includes(filterStr) ||
+        (row.source && row.source.toLowerCase().includes(filterStr))
+      );
     });
 
     if (rowCountBadge) {
@@ -2058,17 +2668,36 @@
       htmlWrap.classList.remove("hidden");
       asciiWrap.classList.add("hidden");
 
+      const shouldCap = !state.showAllTableRows && filteredRows.length > TABLE_PREVIEW_LIMIT;
+      const displayRows = shouldCap ? filteredRows.slice(0, TABLE_PREVIEW_LIMIT) : filteredRows;
+      if (truncNotice && truncText && btnShowAll) {
+        if (filteredRows.length > TABLE_PREVIEW_LIMIT) {
+          truncNotice.classList.remove("hidden");
+          truncNotice.classList.add("flex");
+          truncText.textContent = shouldCap
+            ? `Previewing first ${TABLE_PREVIEW_LIMIT} of ${filteredRows.length} rows`
+            : `Showing all ${filteredRows.length} rows`;
+          btnShowAll.textContent = shouldCap ? "Show all rows" : `Show first ${TABLE_PREVIEW_LIMIT}`;
+        } else {
+          hideTruncationNotice();
+        }
+      }
+
       const tbody = document.getElementById("data-table-tbody");
-      tbody.innerHTML = filteredRows
+      tbody.innerHTML = displayRows
         .map((row) => {
           const eDisplay = formatEnergy(row.energy_MeV, state.energyUnit);
-          const muenDisplay = formatSci(row.muen_rho, 3);
+          const coefVal = isMuRhoTable ? row.mu_rho : row.muen_rho;
+          const valDisplay = formatSci(coefVal, isMuRhoTable ? 4 : 3);
           const isMcmeg = row.source === "MCMEG";
-          const sourceCell = activeHasSub
+          const isSrd66 = row.source === "NIST SRD 66";
+          const sourceCell = showSourceCol
             ? `<td class="py-1.5 px-2.5 sm:py-2 sm:px-4 text-center">
                  <span class="px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-mono-sci font-semibold ${
                    isMcmeg
                      ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60"
+                     : isSrd66
+                     ? "bg-cyan-100 text-cyan-900 border border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-200 dark:border-cyan-700/60"
                      : "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
                  }">${row.source}</span>
                </td>`
@@ -2081,13 +2710,14 @@
               </td>
               ${sourceCell}
               <td class="py-1.5 px-2.5 sm:py-2 sm:px-4 text-right font-mono-sci text-[11px] sm:text-xs font-bold text-slate-900">
-                ${muenDisplay}
+                ${valDisplay}
               </td>
             </tr>
           `;
         })
         .join("");
     } else {
+      hideTruncationNotice();
       htmlWrap.classList.add("hidden");
       asciiWrap.classList.remove("hidden");
       const asciiPre = document.getElementById("ascii-output-box");
@@ -2095,30 +2725,70 @@
     }
   }
 
-  // Generate NIST-style ASCII table text (Energy & μ_en/ρ, or Comparison/Ratio)
+  // Generate NIST-style ASCII table text (Energy & μ_en/ρ or μ/ρ, or Comparison/Ratio)
   function generateAsciiTable(mat, unit) {
+    const effDs = getEffectiveTableDataset();
+    const isMuRhoTable = effDs.startsWith("murho_");
+    const muRhoMeta = isMuRhoTable ? getMuRhoLibMeta(effDs) : null;
+
+    const wrapAsciiComment = (label, text, maxWidth = 74) => {
+      const prefix = `# ${label.padEnd(17, " ")}: `;
+      const contPrefix = `# ${" ".repeat(19)}`;
+      const words = String(text || "").split(/\s+/).filter(Boolean);
+      if (words.length === 0) return [prefix.trimEnd()];
+      const out = [];
+      let line = prefix;
+      words.forEach((w) => {
+        if (line === prefix || line === contPrefix) {
+          line += w;
+        } else if (line.length + 1 + w.length <= maxWidth) {
+          line += " " + w;
+        } else {
+          out.push(line);
+          line = contPrefix + w;
+        }
+      });
+      if (line.trim() !== "#") out.push(line);
+      return out;
+    };
+
     if (state.compareMode) {
       const matA = getPrimaryActiveMaterial();
       const matB = getCompareTargetMaterial();
       const shortA = getShortMatLabel(matA);
       const shortB = getShortMatLabel(matB);
       const ratioLabel = state.invertRatio ? `${shortB}/${shortA}` : `${shortA}/${shortB}`;
+      const colName = isMuRhoTable ? "mu/rho" : "mu_en/rho";
+      const provLines = isMuRhoTable
+        ? [
+            ...wrapAsciiComment("Quantity", "Total Mass Attenuation Coefficient (mu/rho) [External Public Library]"),
+            ...wrapAsciiComment("Reference Lib", muRhoMeta.csvLabel),
+            ...wrapAsciiComment("Citation", muRhoMeta.citation),
+            ...wrapAsciiComment("URL", muRhoMeta.url)
+          ]
+        : buildCompareProvenanceLines(matA, matB);
       const lines = [
         `# ========================================================================`,
         `# Monte Carlo Modelling Expert Group (MCMEG)`,
         `# Universidade Federal de Minas Gerais (UFMG)`,
-        `# X-Ray Mass Energy-Absorption Coefficients Database`,
-        `# Comparison       : ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`,
-        ...buildCompareProvenanceLines(matA, matB),
+        `# X-Ray Mass Energy-Absorption & Attenuation Coefficients Platform`,
+        ...wrapAsciiComment("Comparison", `${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`),
+        ...provLines,
         `# ========================================================================`,
-        `#        Energy      mu_en/rho [${shortA}]   mu_en/rho [${shortB}]   Ratio (${ratioLabel})`,
+        `#        Energy      ${colName} [${shortA}]   ${colName} [${shortB}]   Ratio (${ratioLabel})`,
         `#         (${unit.padEnd(3, " ")})            (cm^2/g)            (cm^2/g)         (dimensionless)`,
         `# ------------------------------------------------------------------------`
       ];
-      buildComparisonDataset().forEach((row) => {
+      const rows = isMuRhoTable ? buildComparisonMuRhoDataset(effDs) : buildComparisonDataset();
+      if (isMuRhoTable && rows.length === 0) {
+        lines.push(...wrapAsciiComment("Notice", "Serve via HTTP / GitHub Pages to load external mu/rho CSV files."));
+      }
+      rows.forEach((row) => {
         const eCol = formatSci(row.energy_MeV * UNIT_FACTORS[unit], 5).padStart(13, " ");
-        const aCol = formatSci(row.muen_A, 3).padStart(18, " ");
-        const bCol = formatSci(row.muen_B, 3).padStart(19, " ");
+        const vA = isMuRhoTable ? row.val_A : row.muen_A;
+        const vB = isMuRhoTable ? row.val_B : row.muen_B;
+        const aCol = formatSci(vA, 3).padStart(18, " ");
+        const bCol = formatSci(vB, 3).padStart(19, " ");
         const rCol = (row.ratio !== null ? row.ratio.toFixed(4) : "—").padStart(18, " ");
         lines.push(`  ${eCol} ${aCol} ${bCol} ${rCol}`);
       });
@@ -2129,6 +2799,33 @@
       mat.category === "elemental"
         ? `${mat.name} (Z = ${mat.z}) — Density = ${mat.density} g/cm^3`
         : `${mat.name} — Density = ${mat.density} g/cm^3`;
+
+    if (isMuRhoTable) {
+      const showSrc = effDs === "murho_nist";
+      const muRhoRows = getMuRhoRows(mat, effDs);
+      const lines = [
+        `# ========================================================================`,
+        `# Monte Carlo Modelling Expert Group (MCMEG) — External Reference Viewer`,
+        `# X-Ray Total Mass Attenuation Coefficient (mu/rho) [Not MCMEG Authorial Data]`,
+        ...wrapAsciiComment("Material", headerTitle),
+        ...wrapAsciiComment("Reference Lib", muRhoMeta.csvLabel),
+        ...wrapAsciiComment("Citation", muRhoMeta.citation),
+        ...wrapAsciiComment("URL", muRhoMeta.url),
+        `# ========================================================================`,
+        showSrc ? `#        Energy         mu/rho   Source` : `#        Energy         mu/rho`,
+        `#         (${unit.padEnd(3, " ")})        (cm^2/g)`,
+        `# ------------------------------------------------------------------------`
+      ];
+      if (muRhoRows.length === 0) {
+        lines.push(...wrapAsciiComment("Notice", "Serve via HTTP / GitHub Pages to load external mu/rho CSV files."));
+      }
+      muRhoRows.forEach((row) => {
+        const eCol = formatSci(row.energy_MeV * UNIT_FACTORS[unit], 5).padStart(13, " ");
+        const vCol = formatSci(row.mu_rho, 4).padStart(14, " ");
+        lines.push(showSrc ? `  ${eCol} ${vCol}   ${row.source}` : `  ${eCol} ${vCol}`);
+      });
+      return lines.join("\n");
+    }
 
     const prov = getDatasetProvenance(mat);
     const hasSub = getEffectiveDatasetSource(mat) !== "nist" && hasSubKeVData(mat);
@@ -2143,9 +2840,7 @@
       hasSub
         ? `#        Energy       mu_en/rho   Source`
         : `#        Energy       mu_en/rho`,
-      hasSub
-        ? `#         (${unit.padEnd(3, " ")})        (cm^2/g)`
-        : `#         (${unit.padEnd(3, " ")})        (cm^2/g)`,
+      `#         (${unit.padEnd(3, " ")})        (cm^2/g)`,
       `# ------------------------------------------------------------------------`
     ];
 
@@ -2179,16 +2874,39 @@
     }
 
     const targetMeV = rawVal / UNIT_FACTORS[state.energyUnit];
-    const rows = getMaterialRows(activeMat);
-    const minE = rows[0].energy_MeV;
-    const maxE = rows[rows.length - 1].energy_MeV;
+    const showMuen = state.quantityMode === "muen" || state.quantityMode === "both";
+    const activeMuRhoLibs = isMuRhoActiveInPlot() ? getActiveMuRhoLibKeys() : [];
 
-    if (targetMeV < minE || targetMeV > maxE) {
+    // Compute overall min..max across active curves
+    const ranges = [];
+    if (showMuen) {
+      const mRows = getMaterialRows(activeMat);
+      if (mRows.length > 0) {
+        ranges.push([mRows[0].energy_MeV, mRows[mRows.length - 1].energy_MeV]);
+      }
+    }
+    activeMuRhoLibs.forEach((lk) => {
+      const rRows = getMuRhoRows(activeMat, lk);
+      if (rRows.length > 0) {
+        ranges.push([rRows[0].energy_MeV, rRows[rRows.length - 1].energy_MeV]);
+      }
+    });
+    if (ranges.length === 0) {
+      const mRows = getMaterialRows(activeMat);
+      if (mRows.length > 0) {
+        ranges.push([mRows[0].energy_MeV, mRows[mRows.length - 1].energy_MeV]);
+      }
+    }
+
+    const minE = Math.min(...ranges.map((r) => r[0]));
+    const maxE = Math.max(...ranges.map((r) => r[1]));
+
+    if (targetMeV < minE * 0.999999 || targetMeV > maxE * 1.000001) {
       const minDisp = formatEnergy(minE, state.energyUnit);
       const maxDisp = formatEnergy(maxE, state.energyUnit);
       resultEl.innerHTML = `
         <div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs">
-          Energy <strong>${rawVal} ${state.energyUnit}</strong> is outside the currently loaded table range (${minDisp} – ${maxDisp} ${state.energyUnit}).
+          Energy <strong>${rawVal} ${state.energyUnit}</strong> is outside the currently active range (${minDisp} – ${maxDisp} ${state.energyUnit}).
         </div>
       `;
       resultEl.classList.remove("hidden");
@@ -2200,20 +2918,58 @@
       const matB = getCompareTargetMaterial();
       const shortA = getShortMatLabel(matA);
       const shortB = getShortMatLabel(matB);
-      const muenA = interpolateMaterialAtEnergy(matA, targetMeV);
-      const muenB = interpolateMaterialAtEnergy(matB, targetMeV);
-      const ratioVal =
-        muenA !== null && muenB !== null
-          ? state.invertRatio
-            ? muenB / muenA
-            : muenA / muenB
-          : null;
-      const ratioTitle = state.invertRatio ? `${shortB} / ${shortA}` : `${shortA} / ${shortB}`;
+
+      const resultSpans = [];
+      const plotPts = [];
+
+      if (showMuen) {
+        const muenA = interpolateMaterialAtEnergy(matA, targetMeV);
+        const muenB = interpolateMaterialAtEnergy(matB, targetMeV);
+        const ratioVal =
+          muenA !== null && muenB !== null
+            ? state.invertRatio ? muenB / muenA : muenA / muenB
+            : null;
+        const ratioTitle = state.invertRatio ? `${shortB} / ${shortA}` : `${shortA} / ${shortB}`;
+        if (state.comparePlotType === "ratio") {
+          if (ratioVal !== null) {
+            plotPts.push({ yVal: ratioVal, label: `μen/ρ Ratio (${ratioTitle})`, symbol: "star", color: "#34d399" });
+          }
+        } else if (muenA !== null) {
+          plotPts.push({ yVal: muenA, label: `μen/ρ [${shortA}]`, symbol: "star", color: "#a78bfa" });
+        }
+        resultSpans.push(
+          `<span><span class="text-slate-400">μ<sub>en</sub>/ρ [${shortA}] =</span> <strong class="text-rose-400">${formatSci(muenA, 4)}</strong> cm²/g</span>`,
+          `<span><span class="text-slate-400">μ<sub>en</sub>/ρ [${shortB}] =</span> <strong class="text-sky-300">${formatSci(muenB, 4)}</strong> cm²/g</span>`,
+          `<span><span class="text-slate-400">Ratio (${ratioTitle}) =</span> <strong class="text-emerald-400 text-xs sm:text-sm">${ratioVal !== null ? `${ratioVal.toFixed(4)}×` : "—"}</strong></span>`
+        );
+      }
+
+      activeMuRhoLibs.forEach((lk) => {
+        const meta = getMuRhoLibMeta(lk);
+        const valA = interpolateLogLog(getMuRhoRows(matA, lk), "mu_rho", targetMeV);
+        const valB = interpolateLogLog(getMuRhoRows(matB, lk), "mu_rho", targetMeV);
+        const rVal =
+          valA !== null && valB !== null
+            ? state.invertRatio ? valB / valA : valA / valB
+            : null;
+        const ratioTitle = state.invertRatio ? `${shortB} / ${shortA}` : `${shortA} / ${shortB}`;
+        if (state.comparePlotType === "ratio" && rVal !== null) {
+          plotPts.push({ yVal: rVal, label: `μ/ρ ${meta.shortLabel} Ratio`, symbol: "diamond", color: "#22d3ee" });
+        } else if (state.comparePlotType !== "ratio" && valA !== null) {
+          plotPts.push({ yVal: valA, label: `μ/ρ ${meta.shortLabel} [${shortA}]`, symbol: "diamond", color: "#22d3ee" });
+        }
+        resultSpans.push(
+          `<span><span class="text-slate-400">μ/ρ ${meta.shortLabel} [${shortA}] =</span> <strong class="text-cyan-300">${valA !== null ? formatSci(valA, 4) : "—"}</strong> cm²/g</span>`,
+          `<span><span class="text-slate-400">[${shortB}] =</span> <strong class="text-sky-300">${valB !== null ? formatSci(valB, 4) : "—"}</strong> cm²/g</span>`,
+          `<span><span class="text-slate-400">Ratio (${ratioTitle}) =</span> <strong class="text-cyan-400">${rVal !== null ? `${rVal.toFixed(4)}×` : "—"}</strong></span>`
+        );
+      });
 
       state.interpolatedPoint = {
         energy_MeV: targetMeV,
-        yVal: state.comparePlotType === "ratio" ? ratioVal : muenA,
-        label: state.comparePlotType === "ratio" ? `Ratio (${ratioTitle})` : getFullMatLabel(matA)
+        yVal: plotPts[0] ? plotPts[0].yVal : null,
+        label: getFullMatLabel(matA),
+        points: plotPts
       };
 
       resultEl.innerHTML = `
@@ -2222,9 +2978,7 @@
             <span class="text-slate-400">E =</span> <strong>${rawVal} ${state.energyUnit}</strong>
           </div>
           <div class="flex flex-wrap items-center gap-2.5 sm:gap-4">
-            <span><span class="text-slate-400">μ<sub>en</sub>/ρ [${shortA}] =</span> <strong class="text-rose-400">${formatSci(muenA, 4)}</strong> cm²/g</span>
-            <span><span class="text-slate-400">μ<sub>en</sub>/ρ [${shortB}] =</span> <strong class="text-sky-300">${formatSci(muenB, 4)}</strong> cm²/g</span>
-            <span><span class="text-slate-400">Ratio (${ratioTitle}) =</span> <strong class="text-emerald-400 text-xs sm:text-sm">${ratioVal !== null ? `${ratioVal.toFixed(4)}×` : "—"}</strong></span>
+            ${resultSpans.join("")}
           </div>
         </div>
       `;
@@ -2233,17 +2987,57 @@
       return;
     }
 
-    const muenInterp = interpolateMaterialAtEnergy(activeMat, targetMeV);
-    if (muenInterp === null) {
-      resultEl.innerHTML = `<span class="text-rose-600 text-xs">Could not bracket energy for interpolation.</span>`;
+    const muenInterp = showMuen ? interpolateMaterialAtEnergy(activeMat, targetMeV) : null;
+    const muRhoResults = activeMuRhoLibs.map((lk) => {
+      const meta = getMuRhoLibMeta(lk);
+      const val = interpolateLogLog(getMuRhoRows(activeMat, lk), "mu_rho", targetMeV);
+      return { lk, meta, val };
+    });
+
+    const plotPts = [];
+    const outputSpans = [];
+    if (showMuen && muenInterp !== null) {
+      plotPts.push({
+        yVal: muenInterp,
+        label: `${activeMat.symbol || activeMat.name} μen/ρ`,
+        symbol: "star",
+        color: "#a78bfa"
+      });
+      outputSpans.push(
+        `<span><span class="text-slate-400">μ<sub>en</sub>/ρ =</span> <strong class="text-emerald-400 text-sm">${formatSci(muenInterp, 4)}</strong> cm²/g</span>`
+      );
+    }
+
+    const muRhoPointColors = {
+      murho_nist: "#22d3ee",
+      murho_epr14: "#34d399",
+      murho_epr25: "#fb923c"
+    };
+    muRhoResults.forEach(({ lk, meta, val }) => {
+      if (val !== null) {
+        plotPts.push({
+          yVal: val,
+          label: `${activeMat.symbol || activeMat.name} μ/ρ (${meta.shortLabel})`,
+          symbol: "diamond",
+          color: muRhoPointColors[lk] || "#22d3ee"
+        });
+      }
+      outputSpans.push(
+        `<span><span class="text-slate-400">μ/ρ (${meta.shortLabel}) =</span> <strong class="text-cyan-300 text-sm">${val !== null ? formatSci(val, 4) : "Out of range"}</strong>${val !== null ? " cm²/g" : ""}</span>`
+      );
+    });
+
+    if (plotPts.length === 0) {
+      resultEl.innerHTML = `<span class="text-rose-600 text-xs">Could not bracket energy for interpolation in active curves.</span>`;
       resultEl.classList.remove("hidden");
       return;
     }
 
     state.interpolatedPoint = {
       energy_MeV: targetMeV,
-      yVal: muenInterp,
-      label: activeMat.name
+      yVal: plotPts[0].yVal,
+      label: activeMat.name,
+      points: plotPts
     };
 
     const interpMatColor = activeMat.category === "elemental" ? "text-rose-400" : "text-sky-300";
@@ -2254,8 +3048,8 @@
           <span class="mx-1.5 text-slate-600">|</span>
           <span class="text-slate-400">E =</span> <strong>${rawVal} ${state.energyUnit}</strong>
         </div>
-        <div class="flex items-center gap-4">
-          <span><span class="text-slate-400">μ<sub>en</sub>/ρ =</span> <strong class="text-emerald-400 text-sm">${formatSci(muenInterp, 4)}</strong> cm²/g</span>
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+          ${outputSpans.join("")}
         </div>
       </div>
     `;
@@ -2443,6 +3237,9 @@
         const mat = getActiveMat();
         const factor = UNIT_FACTORS[state.energyUnit];
         const dbVer = (DB.metadata && DB.metadata.version) || "1.0";
+        const effDs = getEffectiveTableDataset();
+        const isMuRhoTable = effDs.startsWith("murho_");
+        const muRhoMeta = isMuRhoTable ? getMuRhoLibMeta(effDs) : null;
         let rows = [];
         let filename = "";
 
@@ -2452,25 +3249,56 @@
           const shortA = getShortMatLabel(matA);
           const shortB = getShortMatLabel(matB);
           const ratioColName = state.invertRatio ? `ratio_${shortB}_${shortA}` : `ratio_${shortA}_${shortB}`;
+          const colPrefix = isMuRhoTable ? "mu_rho" : "muen_rho";
+          const metaLines = isMuRhoTable
+            ? [
+                `# MCMEG - UFMG | External Reference Viewer (Not MCMEG Authorial Data)`,
+                `# Quantity         : Total Mass Attenuation Coefficient (mu/rho)`,
+                `# Comparison       : ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`,
+                `# Reference Lib    : ${muRhoMeta.csvLabel}`,
+                `# Citation         : ${muRhoMeta.citation}`,
+                `# URL              : ${muRhoMeta.url}`
+              ]
+            : [
+                `# MCMEG - UFMG | X-Ray Mass Energy-Absorption Coefficients Database`,
+                `# Comparison       : ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`,
+                ...buildCompareProvenanceLines(matA, matB)
+              ];
+          const compData = isMuRhoTable ? buildComparisonMuRhoDataset(effDs) : buildComparisonDataset();
+          rows = [
+            ...metaLines,
+            `energy_${state.energyUnit},${colPrefix}_${shortA}_cm2_g,${colPrefix}_${shortB}_cm2_g,${ratioColName}`,
+            ...compData.map((r) => {
+              const vA = isMuRhoTable ? r.val_A : r.muen_A;
+              const vB = isMuRhoTable ? r.val_B : r.muen_B;
+              return `${formatSci(r.energy_MeV * factor, 5)},${formatSci(vA, isMuRhoTable ? 4 : 3)},${formatSci(vB, isMuRhoTable ? 4 : 3)},${
+                r.ratio !== null ? r.ratio.toFixed(5) : ""
+              }`;
+            })
+          ];
+          filename = isMuRhoTable
+            ? `Ref_${effDs}_Compare_${matA.id}_${matB.id}_${state.energyUnit}.csv`
+            : `MCMEG_Compare_${matA.id}_${matB.id}_${state.energyUnit}_v${dbVer}.csv`;
+        } else if (isMuRhoTable) {
+          const showSrc = effDs === "murho_nist";
           const metaLines = [
-            `# MCMEG - UFMG | X-Ray Mass Energy-Absorption Coefficients Database`,
-            `# Comparison       : ${getFullMatLabel(matA)} vs. ${getFullMatLabel(matB)}`,
-            ...buildCompareProvenanceLines(matA, matB)
+            `# MCMEG - UFMG | External Reference Viewer (Not MCMEG Authorial Data)`,
+            `# Quantity         : Total Mass Attenuation Coefficient (mu/rho)`,
+            `# Material         : ${getFullMatLabel(mat)}`,
+            `# Reference Lib    : ${muRhoMeta.csvLabel}`,
+            `# Citation         : ${muRhoMeta.citation}`,
+            `# URL              : ${muRhoMeta.url}`
           ];
           rows = [
             ...metaLines,
-            `energy_${state.energyUnit},muen_rho_${shortA}_cm2_g,muen_rho_${shortB}_cm2_g,${ratioColName}`,
-            ...buildComparisonDataset().map(
-              (r) =>
-                `${formatSci(r.energy_MeV * factor, 5)},${formatSci(
-                  r.muen_A,
-                  3
-                )},${formatSci(r.muen_B, 3)},${
-                  r.ratio !== null ? r.ratio.toFixed(5) : ""
-                }`
+            showSrc ? `energy_${state.energyUnit},mu_rho_cm2_g,source` : `energy_${state.energyUnit},mu_rho_cm2_g`,
+            ...getMuRhoRows(mat, effDs).map((r) =>
+              showSrc
+                ? `${formatSci(r.energy_MeV * factor, 5)},${formatSci(r.mu_rho, 4)},${r.source}`
+                : `${formatSci(r.energy_MeV * factor, 5)},${formatSci(r.mu_rho, 4)}`
             )
           ];
-          filename = `MCMEG_Compare_${matA.id}_${matB.id}_${state.energyUnit}_v${dbVer}.csv`;
+          filename = `Ref_${effDs}_${mat.id}_${state.energyUnit}.csv`;
         } else {
           const prov = getDatasetProvenance(mat);
           const hasSub = getEffectiveDatasetSource(mat) !== "nist" && hasSubKeVData(mat);
@@ -2512,10 +3340,16 @@
         const a = document.createElement("a");
         a.href = url;
         const dbVer = (DB.metadata && DB.metadata.version) || "1.0";
+        const effDs = getEffectiveTableDataset();
+        const isMuRhoTable = effDs.startsWith("murho_");
         if (state.compareMode) {
           const matA = getPrimaryActiveMaterial();
           const matB = getCompareTargetMaterial();
-          a.download = `MCMEG_Compare_${matA.id}_${matB.id}_v${dbVer}_ASCII.txt`;
+          a.download = isMuRhoTable
+            ? `Ref_${effDs}_Compare_${matA.id}_${matB.id}_ASCII.txt`
+            : `MCMEG_Compare_${matA.id}_${matB.id}_v${dbVer}_ASCII.txt`;
+        } else if (isMuRhoTable) {
+          a.download = `Ref_${effDs}_${mat.id}_ASCII.txt`;
         } else {
           const prov = getDatasetProvenance(mat);
           a.download = `MCMEG_${mat.id}_v${prov.dsVer}_ASCII.txt`;
@@ -2740,6 +3574,69 @@
       });
     });
 
+    const reloadActiveMuRhoAndRefresh = async () => {
+      const matsToLoad = [getPrimaryActiveMaterial()];
+      if (state.compareMode) matsToLoad.push(getCompareTargetMaterial());
+      const loaded = await ensureMuRhoLoadedForMaterials(matsToLoad);
+      if (loaded) {
+        renderCompareSubbar();
+        renderLogLogChart();
+        renderDataTable();
+      }
+    };
+
+    document.querySelectorAll("[data-qty-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quantityMode = btn.getAttribute("data-qty-btn");
+        state.tableDataset = "auto";
+        state.showAllTableRows = false;
+        state.interpolatedPoint = null;
+        clearInterpolationResult();
+        renderQuantityControlsBar();
+        renderDatasetSourceBar();
+        renderCompareSubbar();
+        renderLogLogChart();
+        renderDataTable();
+        reloadActiveMuRhoAndRefresh();
+      });
+    });
+
+    const bindMuRhoCheckbox = (elId, libProp) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener("change", (e) => {
+        state.muRhoLibs[libProp] = e.target.checked;
+        state.interpolatedPoint = null;
+        clearInterpolationResult();
+        renderQuantityControlsBar();
+        renderCompareSubbar();
+        renderLogLogChart();
+        renderDataTable();
+        reloadActiveMuRhoAndRefresh();
+      });
+    };
+    bindMuRhoCheckbox("chk-murho-nist", "nist");
+    bindMuRhoCheckbox("chk-murho-epr14", "eprdata14");
+    bindMuRhoCheckbox("chk-murho-epr25", "eprdata25");
+
+    const selectTableDs = document.getElementById("select-table-dataset");
+    if (selectTableDs) {
+      selectTableDs.addEventListener("change", (e) => {
+        state.tableDataset = e.target.value;
+        state.showAllTableRows = false;
+        renderDataTable();
+        reloadActiveMuRhoAndRefresh();
+      });
+    }
+
+    const btnTableShowAll = document.getElementById("btn-table-show-all");
+    if (btnTableShowAll) {
+      btnTableShowAll.addEventListener("click", () => {
+        state.showAllTableRows = !state.showAllTableRows;
+        renderDataTable();
+      });
+    }
+
     document.querySelectorAll("[data-source-btn]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.datasetSource = btn.getAttribute("data-source-btn");
@@ -2758,11 +3655,14 @@
     chkCompare.addEventListener("change", (e) => {
       state.compareMode = e.target.checked;
       state.interpolatedPoint = null;
+      state.showAllTableRows = false;
       clearInterpolationResult();
+      renderQuantityControlsBar();
       renderDatasetSourceBar();
       renderCompareSubbar();
       renderLogLogChart();
       renderDataTable();
+      reloadActiveMuRhoAndRefresh();
     });
 
     const btnCompCatElem = document.getElementById("btn-compare-cat-elemental");
@@ -2782,6 +3682,7 @@
         renderCompareSubbar();
         renderLogLogChart();
         renderDataTable();
+        reloadActiveMuRhoAndRefresh();
       });
     }
 
@@ -2798,6 +3699,7 @@
         renderCompareSubbar();
         renderLogLogChart();
         renderDataTable();
+        reloadActiveMuRhoAndRefresh();
       });
     }
 
@@ -2815,6 +3717,7 @@
         renderCompareSubbar();
         renderLogLogChart();
         renderDataTable();
+        reloadActiveMuRhoAndRefresh();
       });
     }
 

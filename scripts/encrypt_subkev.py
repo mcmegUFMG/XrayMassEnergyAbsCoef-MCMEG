@@ -25,8 +25,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_JS = ROOT_DIR / "js" / "subkev_encrypted.js"
 
 SUBKEV_DIRS = [
-    ROOT_DIR / "data" / "elemental" / "sub-keV_MCMEG",
-    ROOT_DIR / "data" / "tissues" / "sub-keV_MCMEG",
+    ROOT_DIR / "data" / "mu_en_rho_NIST-and-MCMEG" / "sub-keV_MCMEG" / "elemental",
+    ROOT_DIR / "data" / "mu_en_rho_NIST-and-MCMEG" / "sub-keV_MCMEG" / "tissues",
 ]
 
 # Maps normalized CSV material names / filename keywords to material IDs in js/data.js

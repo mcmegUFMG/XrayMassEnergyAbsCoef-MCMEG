@@ -1,15 +1,38 @@
-# Estrutura de Dados — MCMEG X-Ray Mass Energy-Absorption Coefficients
+# Estrutura de Dados — MCMEG Database
 
-Esta pasta armazena as tabelas de coeficientes de absorção de energia em massa ($\mu_{\text{en}}/\rho$) para **Elemental Media** (nanopartículas) e **Tissues & Compounds** (água e tecidos da ICRU Report 44).
+Esta pasta armazena os conjuntos de dados de coeficientes de interação de fótons para **Elemental Media** (15 elementos puros / nanopartículas) e **Tissues & Compounds** (Água e tecidos da ICRU Report 44), separados por grandeza física, biblioteca/origem e categoria.
 
-## Pastas
+## Estrutura de Pastas
 
-- `data/elemental/` — Arquivos `.csv` para os 15 elementos puros (ex.: `Au_gold.csv`, `Fe_iron.csv`, `Gd_gadolinium.csv`, etc.).
-- `data/tissues/` — Arquivos `.csv` para a Água e os 11 tecidos da ICRU 44 (ex.: `water.csv`, `adipose_tissue.csv`, `bone_cortical.csv`, etc.).
+```text
+data/
+├── README.md
+├── mu_en_rho_NIST-and-MCMEG/          # Coeficiente de absorção de energia em massa (μ_en/ρ)
+│   ├── NIST_SRD126/                   # Hubbell & Seltzer (1 keV – 20 MeV)
+│   │   ├── elemental/                 # Fe_iron.csv ... Bi_bismuth.csv
+│   │   └── tissues/                   # adipose_tissue.csv ... water.csv
+│   └── sub-keV_MCMEG/                 # Simulações MCMEG (0.05 – 1.0 keV) [no .gitignore]
+│       ├── elemental/
+│       └── tissues/
+│
+└── mu_rho/                            # Coeficiente de atenuação em massa total (μ/ρ)
+    ├── NIST_SRD126/                   # Hubbell & Seltzer (1 keV – 20 MeV)
+    │   ├── elemental/
+    │   └── tissues/
+    ├── NIST_SRD66/                    # NIST X-Ray FFAST (~1–10 eV até 0.4–1 MeV, dependendo do elemento)
+    │   ├── elemental/
+    │   └── tissues/
+    ├── EPRDATA14/                     # EPICS2014 / ENDF/B-VII.1
+    │   ├── elemental/
+    │   └── tissues/
+    └── EPRDATA25/                     # ENDF/B-VIII.1
+        ├── elemental/
+        └── tissues/
+```
 
 ## Formato Padrão do CSV (2 Colunas)
 
-Cada arquivo `.csv` utiliza apenas 2 colunas (`energy_MeV` e `muen_rho_cm2_g`):
+Cada arquivo `.csv` de $\mu_{\text{en}}/\rho$ de referência utiliza `energy_MeV` e `muen_rho_cm2_g`:
 
 ```csv
 energy_MeV,muen_rho_cm2_g
