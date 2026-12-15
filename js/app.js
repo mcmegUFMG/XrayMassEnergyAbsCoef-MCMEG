@@ -2321,6 +2321,20 @@
       });
     }
 
+    const visibleLegendCount = traces.filter((t) => t.showlegend !== false).length;
+    const legendRows = isMobile
+      ? Math.max(1, visibleLegendCount)
+      : Math.max(1, Math.ceil(visibleLegendCount / 2));
+    const innerPlotH = isMobile ? 310 : 355;
+    const topMargin = isMobile
+      ? state.compareMode ? 64 : 48
+      : state.compareMode ? 64 : 50;
+    const axisLabelSpace = isMobile ? 56 : 64;
+    const legendHeightEst = visibleLegendCount > 0 ? legendRows * (isMobile ? 20 : 22) + 14 : 8;
+    const bottomMargin = axisLabelSpace + legendHeightEst;
+    const totalChartHeight = topMargin + innerPlotH + bottomMargin;
+    plotContainer.style.height = `${totalChartHeight}px`;
+
     const displayPlotTitle =
       isMobile && state.compareMode
         ? state.comparePlotType === "ratio"
@@ -2334,6 +2348,7 @@
     const axisTextColor = isHc ? (isDark ? "#ffffff" : "#000000") : isDark ? "#e2e8f0" : "#1e293b";
 
     const layout = {
+      height: totalChartHeight,
       title: {
         text: displayPlotTitle,
         font: {
@@ -2351,19 +2366,12 @@
       font: {
         color: axisTextColor
       },
-      margin: isMobile
-        ? {
-            l: 52,
-            r: 12,
-            t: state.compareMode ? 62 : 52,
-            b: traces.length > 2 ? 128 : traces.length > 1 ? 106 : 88
-          }
-        : {
-            l: 78,
-            r: 30,
-            t: traces.length > 2 ? 106 : 82,
-            b: 68
-          },
+      margin: {
+        l: isMobile ? 52 : 78,
+        r: isMobile ? 12 : 30,
+        t: topMargin,
+        b: bottomMargin
+      },
       xaxis: {
         title: {
           text: `Photon Energy, ${unitLabel}`,
@@ -2428,25 +2436,15 @@
         linecolor: axisBorderColor,
         linewidth: isHc ? 2.2 : 1.5
       },
-      legend: isMobile
-        ? {
-            orientation: "h",
-            yanchor: "top",
-            y: -0.22,
-            xanchor: "center",
-            x: 0.5,
-            bgcolor: "rgba(0,0,0,0)",
-            font: { size: 9.5, color: axisTextColor }
-          }
-        : {
-            orientation: "h",
-            yanchor: "bottom",
-            y: 1.02,
-            xanchor: "center",
-            x: 0.5,
-            bgcolor: "rgba(0,0,0,0)",
-            font: { size: 12, color: axisTextColor }
-          },
+      legend: {
+        orientation: "h",
+        yanchor: "top",
+        y: -( (isMobile ? 52 : 58) / innerPlotH ),
+        xanchor: "center",
+        x: 0.5,
+        bgcolor: "rgba(0,0,0,0)",
+        font: { size: isMobile ? 9.5 : 11.5, color: axisTextColor }
+      },
       shapes: shapes,
       annotations: annotations,
       hovermode: "closest"
