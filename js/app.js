@@ -1882,12 +1882,7 @@
         traces.push({
           x: rows.map((row) => row.energy_MeV * factor),
           y: rows.map((row) => row.muen_rho),
-          mode: "lines+markers",
-          marker: {
-            size: 4.5,
-            color: color,
-            symbol: markerSymbol
-          },
+          mode: "lines",
           name: traceName,
           ...(legendGroup ? { legendgroup: legendGroup } : {}),
           line: {
@@ -2144,8 +2139,7 @@
         traces.push({
           x: xVals,
           y: yRatio,
-          mode: "lines+markers",
-          marker: { size: 5, color: ratioColor },
+          mode: "lines",
           name: `Ratio (μ<sub>en</sub>/ρ): ${numShort}/${denShort}`,
           line: { color: ratioColor, width: 2.8, dash: "dot" },
           hovertemplate:
