@@ -2039,8 +2039,7 @@
           traces.push({
             x: seg.subRows.map((r) => r.energy_MeV * factor),
             y: seg.subRows.map((r) => r.mu_rho),
-            mode: "lines+markers",
-            marker: { size: 4, color: cols.nist66, symbol: "diamond-open" },
+            mode: "lines",
             name: `${shortName} — μ/ρ NIST SRD 66 (<1 keV)`,
             legendgroup: legendGroup,
             line: { color: cols.nist66, width: 2.2, dash: "solid" },
@@ -2055,8 +2054,7 @@
           traces.push({
             x: seg.highRows.map((r) => r.energy_MeV * factor),
             y: seg.highRows.map((r) => r.mu_rho),
-            mode: "lines+markers",
-            marker: { size: 4, color: cols.nist126, symbol: "square-open" },
+            mode: "lines",
             name: `${shortName} — μ/ρ NIST SRD 126 (≥1 keV)`,
             legendgroup: legendGroup,
             line: { color: cols.nist126, width: 2.2, dash: "solid" },
@@ -2177,8 +2175,7 @@
           traces.push({
             x: xVals,
             y: rRows.map((r) => r.ratio),
-            mode: lk === "murho_nist" ? "lines+markers" : "lines",
-            ...(lk === "murho_nist" ? { marker: { size: 4, color: style.color, symbol: "diamond-open" } } : {}),
+            mode: "lines",
             name: `Ratio (μ/ρ ${meta.shortLabel}): ${numShort}/${denShort}`,
             line: { color: style.color, width: 2.3, dash: style.dash },
             hovertemplate:
