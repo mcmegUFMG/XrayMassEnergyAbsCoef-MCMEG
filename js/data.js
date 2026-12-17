@@ -15,7 +15,7 @@ window.MCMEG_DATABASE = {
     institution: "Universidade Federal de Minas Gerais (UFMG)",
     repository: "https://github.com/mcmegUFMG/XrayMassEnergyAbsCoef-MCMEG",
     version: "1.0",
-    releaseDate: "Nov 2026",
+    releaseDate: "Dec 2026",
     targetRange: "50 eV – 1000 eV (0.05 keV – 1.0 keV)",
     referenceRange: "0.05 keV – 20 MeV (NIST SRD 66/126 & EPRDATA14/25)",
     nistCitation:
