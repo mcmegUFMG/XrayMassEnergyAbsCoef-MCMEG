@@ -32,7 +32,6 @@
     energyUnit: "keV",            // 'eV' | 'keV' | 'MeV'
     logScaleX: true,              // Log X axis (default true)
     logScaleY: true,              // Log Y axis (default true)
-    showMcmegRegion: false,       // Highlight 50 eV - 1000 eV MCMEG target window
     datasetSource: "combined",    // 'combined' | 'mcmeg' | 'nist'
     quantityMode: "muen",         // 'muen' | 'murho' | 'both'
     muRhoLibs: {
@@ -2277,41 +2276,6 @@
 
     const isMobile = window.innerWidth < 640;
 
-    // Highlight MCMEG Target Region (50 eV to 1000 eV = 5e-5 MeV to 1e-3 MeV)
-    if (state.showMcmegRegion) {
-      const xMin = 5.0e-5 * factor;
-      const xMax = 1.0e-3 * factor;
-      shapes.push({
-        type: "rect",
-        xref: "x",
-        yref: "paper",
-        x0: xMin,
-        x1: xMax,
-        y0: 0,
-        y1: 1,
-        fillcolor: isDark ? "rgba(250, 204, 21, 0.12)" : "rgba(234, 179, 8, 0.15)",
-        line: {
-          color: isDark ? "rgba(250, 204, 21, 0.65)" : "rgba(202, 138, 4, 0.7)",
-          width: 1.5,
-          dash: "dash"
-        }
-      });
-      annotations.push({
-        x: state.logScaleX ? Math.log10(Math.sqrt(xMin * xMax)) : (xMin + xMax) / 2,
-        y: 0.05,
-        xref: "x",
-        yref: "paper",
-        yanchor: "bottom",
-        align: "center",
-        text: "<b>0.05–1 keV</b><br><b>MCMEG Window</b>",
-        showarrow: false,
-        font: { size: isMobile ? 8.5 : 10.5, color: isDark ? "#fef08a" : "#854d0e" },
-        bgcolor: isDark ? "rgba(30, 41, 59, 0.92)" : "rgba(254, 249, 195, 0.92)",
-        bordercolor: "#eab308",
-        borderpad: isMobile ? 3 : 4
-      });
-    }
-
     const visibleLegendCount = traces.filter((t) => t.showlegend !== false).length;
     const legendRows = isMobile
       ? Math.max(1, visibleLegendCount)
@@ -3755,11 +3719,7 @@
       renderDataTable();
     });
 
-    // Axis & Region toggles
-    document.getElementById("chk-show-mcmeg-region").addEventListener("change", (e) => {
-      state.showMcmegRegion = e.target.checked;
-      renderLogLogChart();
-    });
+    // Axis toggle
     document.getElementById("chk-log-axes").addEventListener("change", (e) => {
       state.logScaleX = e.target.checked;
       state.logScaleY = e.target.checked;
