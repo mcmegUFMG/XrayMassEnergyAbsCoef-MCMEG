@@ -52,11 +52,34 @@
        INSTITUTIONAL HEADER (MCMEG + UFMG Logos on Dark Scientific Banner)
        ==================================================================== -->
   <header id="mcmeg-site-header" class="mcmeg-header text-white">
-    <div class="mcmeg-phits-bg-wrap" aria-hidden="true">
+    <div class="mcmeg-bg-clip mcmeg-phits-bg-wrap" aria-hidden="true">
       <canvas id="phits-bg" style="position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; z-index:0;"></canvas>
     </div>
-    <p class="mcmeg-phits-credit font-mono-sci" aria-hidden="true">PHITS 3.370 MC · 1 MeV photon tracks in water</p>
-    <div class="max-w-[1540px] mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 relative z-10">
+    <div class="mcmeg-header-inner max-w-[1540px] mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 relative z-10">
+      <div class="mcmeg-sim-info">
+        <button
+          class="mcmeg-sim-info-btn"
+          type="button"
+          aria-expanded="false"
+          aria-label="Simulation information"
+          title="PHITS 3.370 MC · 1 MeV photon tracks in water"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a9 9 0 0 1 9 9 9 9 0 0 1-9 9 9.2 9.2 0 0 1-4.3-1.05L3.5 21l1.05-3.9A9 9 0 0 1 3 12a9 9 0 0 1 9-9Z" />
+            <line x1="12" y1="11.5" x2="12" y2="16.5" />
+            <circle cx="12" cy="8" r="0.9" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+        <div class="mcmeg-sim-popover" role="dialog" aria-label="Simulation parameters">
+          <div class="mcmeg-sim-pop-head">
+            <span class="mcmeg-sim-pop-code font-mono-sci">PHITS 3.370 MC</span>
+            <button class="mcmeg-sim-pop-close" type="button" aria-label="Close">×</button>
+          </div>
+          <p class="mcmeg-sim-pop-title">1 MeV Photon Tracks in Water</p>
+          <p class="mcmeg-sim-pop-meta">Liquid Water (WATER, ICRU-276, 1.0 g/cm³)</p>
+          <p class="mcmeg-sim-pop-detail font-mono-sci">Monoenergetic kf = 22 (EGS5) · Compton scattering, recoil electrons &amp; photoelectric absorption</p>
+        </div>
+      </div>
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1.5 sm:gap-4 lg:gap-5">
 
         <!-- MCMEG Logo (Left) + Title (Center on Mobile / Left on Desktop) + UFMG Logo (Right on Mobile) -->
@@ -1426,39 +1449,65 @@
   <script src="js/subkev_encrypted.js"></script>
   <script src="js/app.js"></script>
 
-  <!-- PHITS Live 1 MeV Photon Header Background -->
+  <!-- PHITS Live 1 MeV Photon Header Background & Simulation Info Popover -->
   <script src="assets/phits/tracks_photon_bundle.js"></script>
   <script src="assets/phits/phits-header-bg.js"></script>
   <script>
     (function () {
       var header = document.getElementById("mcmeg-site-header");
       var canvas = document.getElementById("phits-bg");
-      if (!canvas || typeof createPhitsHeaderBg !== "function") return;
-      function initPhits(data) {
-        if (header) header.classList.add("has-phits-canvas");
-        window.phitsBg = createPhitsHeaderBg(canvas, {
-          data: data,
-          mode: "photon",
-          accentColor: "#fbbf24",
-          markerStyle: "ring",
-          opacity: 0.45,
-          speed: 1.0,
-          bgColor: "transparent",
-          showBeamAxis: true
+      if (canvas && typeof window.createPhitsHeaderBg === "function") {
+        function initPhits(data) {
+          if (header) header.classList.add("has-phits-canvas");
+          window.phitsBg = window.createPhitsHeaderBg(canvas, {
+            data: data,
+            mode: "photon",
+            accentColor: "#fbbf24",
+            markerStyle: "ring",
+            opacity: 0.45,
+            speed: 1.0,
+            bgColor: "transparent",
+            showBeamAxis: true
+          });
+        }
+        if (window.MCMEG_PHITS_TRACKS && window.MCMEG_PHITS_TRACKS.photon) {
+          initPhits(window.MCMEG_PHITS_TRACKS);
+        } else if (window.location.protocol !== "file:") {
+          fetch("assets/phits/tracks_photon.json")
+            .then(function (r) { return r.json(); })
+            .then(function (trackData) {
+              initPhits({ photon: trackData });
+            })
+            .catch(function () {});
+        }
+      }
+
+      var simWrap = document.querySelector(".mcmeg-header .mcmeg-sim-info");
+      if (!simWrap) return;
+      var simBtn = simWrap.querySelector(".mcmeg-sim-info-btn");
+      var simClose = simWrap.querySelector(".mcmeg-sim-pop-close");
+      function setSimOpen(open) {
+        simWrap.classList.toggle("is-open", open);
+        if (simBtn) simBtn.setAttribute("aria-expanded", String(open));
+      }
+      if (simBtn) {
+        simBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setSimOpen(!simWrap.classList.contains("is-open"));
         });
       }
-      if (window.MCMEG_PHITS_TRACKS && window.MCMEG_PHITS_TRACKS.photon) {
-        initPhits(window.MCMEG_PHITS_TRACKS);
-        return;
+      if (simClose) {
+        simClose.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setSimOpen(false);
+        });
       }
-      if (window.location.protocol !== "file:") {
-        fetch("assets/phits/tracks_photon.json")
-          .then(function (r) { return r.json(); })
-          .then(function (trackData) {
-            initPhits({ photon: trackData });
-          })
-          .catch(function () {});
-      }
+      document.addEventListener("click", function (e) {
+        if (!simWrap.contains(e.target)) setSimOpen(false);
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") setSimOpen(false);
+      });
     })();
   </script>
 </body>
